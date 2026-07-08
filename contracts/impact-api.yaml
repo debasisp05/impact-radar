@@ -1,0 +1,191 @@
+openapi: 3.0.3
+info:
+  title: Impact Radar API
+  version: 0.1.0
+  description: >
+    Frozen contract between services/frontend and services/impact-engine.
+    Maps directly onto the 4-screen UX flow: Input -> Impact view -> Action plan
+    -> Write-back result. Frontend should build against this contract with
+    mocked responses if the backend isn't ready yet.
+
+paths:
+  /api/change-request:
+    post:
+      summary: Submit a plain-English change request and get the full analysis.
+      description: >
+        Drives screens 2 and 3 (Impact view, Action plan) in a single call to
+        stay under the 10-second demo budget. Internally chains intent parsing
+        -> asset resolution -> lineage impact -> risk scoring -> recommendations.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  example: "Rename customer_id to cust_uid in the orders table."
+      responses:
+        "200":
+          description: Full impact analysis
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeAnalysis" }
+        "422":
+          description: Could not parse a supported change type from the input
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParseError" }
+        "300":
+          description: Multiple candidate assets found — disambiguation required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DisambiguationRequired" }
+
+  /api/change-request/{analysis_id}/resolve-candidate:
+    post:
+      summary: Pick a candidate asset when asset resolution was ambiguous.
+      parameters:
+        - name: analysis_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [urn]
+              properties:
+                urn: { type: string }
+      responses:
+        "200":
+          description: Full impact analysis for the chosen candidate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeAnalysis" }
+
+  /api/change-request/{analysis_id}/write-back:
+    post:
+      summary: Persist the planned change into DataHub metadata (screen 4).
+      parameters:
+        - name: analysis_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Write-back confirmation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WriteBackResult" }
+
+components:
+  schemas:
+    ParseError:
+      type: object
+      properties:
+        message: { type: string }
+        supported_change_types:
+          type: array
+          items: { type: string, enum: [rename_column, drop_column, deprecate_dataset] }
+
+    DisambiguationRequired:
+      type: object
+      properties:
+        analysis_id: { type: string }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              urn: { type: string }
+              name: { type: string }
+              entity_type: { type: string }
+              match_confidence: { type: number }
+
+    ChangeAnalysis:
+      type: object
+      required: [analysis_id, intent, resolved_asset, impact, risk, recommendations]
+      properties:
+        analysis_id: { type: string }
+        intent:
+          type: object
+          properties:
+            change_type: { type: string, enum: [rename_column, drop_column, deprecate_dataset] }
+            target_asset_text: { type: string }
+            field_name: { type: string, nullable: true }
+            new_field_name: { type: string, nullable: true, description: "For rename" }
+        resolved_asset:
+          type: object
+          properties:
+            urn: { type: string }
+            name: { type: string }
+            entity_type: { type: string }
+            match_confidence: { type: number }
+            owners: { type: array, items: { type: string } }
+        impact:
+          type: object
+          properties:
+            total_downstream_count: { type: integer }
+            downstream_assets:
+              type: array
+              items:
+                type: object
+                properties:
+                  urn: { type: string }
+                  name: { type: string }
+                  entity_type: { type: string, enum: [dataset, job, dashboard, chart] }
+                  hop_distance: { type: integer }
+                  is_business_facing: { type: boolean }
+            graph:
+              type: object
+              description: Renderable node/edge structure for the blast-radius map
+              properties:
+                nodes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      label: { type: string }
+                      entity_type: { type: string }
+                      risk_color: { type: string, enum: [neutral, low, medium, high] }
+                edges:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      source: { type: string }
+                      target: { type: string }
+        risk:
+          type: object
+          properties:
+            tier: { type: string, enum: [Low, Medium, High] }
+            reasons:
+              type: array
+              items: { type: string }
+              description: Human-readable signals that drove the tier (must always be present)
+        recommendations:
+          type: array
+          items:
+            type: object
+            properties:
+              action: { type: string }
+              rationale: { type: string }
+        confidence_note:
+          type: string
+          nullable: true
+          description: Nice-to-have — metadata-coverage-based confidence statement
+
+    WriteBackResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        urn: { type: string }
+        applied_as: { type: string }
+        summary: { type: string, description: "What was written, shown on screen 4" }
+        error: { type: string, nullable: true }
