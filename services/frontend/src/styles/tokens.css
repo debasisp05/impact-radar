@@ -1,0 +1,41 @@
+/* Design tokens copied verbatim from docs/specs/07-frontend.md "Look & feel".
+   Dark mode is the default and primary target; light mode is out of scope
+   for the MVP (spec marks it optional/stretch). */
+:root[data-theme="dark"] {
+  /* Surfaces — layered navy, darkest at the back */
+  --bg-page: #0b1220; /* page background */
+  --bg-surface: #111a2e; /* card/panel background */
+  --bg-surface-raised: #17213a; /* modal, dropdown, hovered card */
+  --border-subtle: #1e2a44;
+  --border-strong: #2c3a5c;
+
+  /* Accent — cool blue/teal, used sparingly (primary actions, links, focus) */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-muted: #1d4e89; /* accent on dark fills, badges */
+  --accent-teal: #2dd4bf; /* secondary accent — active states, highlights */
+
+  /* Text */
+  --text-primary: #e6ebf5;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  /* Risk tiers — intentionally distinct from the blue theme so they stand out */
+  --risk-low: #34d399; /* green */
+  --risk-low-bg: #0f2a22;
+  --risk-medium: #fbbf24; /* amber */
+  --risk-medium-bg: #2e2410;
+  --risk-high: #f87171; /* coral/red */
+  --risk-high-bg: #2e1414;
+
+  /* Typography */
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  --text-body-small: 13px;
+  --text-body: 15px;
+  --text-header: 18px;
+  --text-title: 24px;
+
+  --radius-card: 10px;
+}

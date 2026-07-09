@@ -1,0 +1,9 @@
+.screen-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.screen-impact h2 {
+  font-size: var(--text-header);
+}

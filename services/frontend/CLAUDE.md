@@ -8,9 +8,21 @@ Build against the contract. Until the backend is ready, mock
 backend later requires no UI changes.
 
 ## Build / test / run
-<!-- fill in once the stack is chosen, e.g.: -->
-<!-- Install: `npm install` -->
-<!-- Run: `npm run dev` -->
+Stack: React + TypeScript + Vite. Runs entirely against the mock API
+(`src/api/mocks.ts`) unless `VITE_API_BASE_URL` is set — see `.env.example`.
+
+```bash
+cd services/frontend
+npm install                 # installs deps into node_modules
+
+npm run dev                 # local dev server, mock API by default
+npm run build                # tsc -b && vite build -> dist/
+npm run test                 # vitest run — unit + flow tests
+```
+
+To point at a real backend once `services/impact-engine` exposes its HTTP
+API: `cp .env.example .env`, set `VITE_API_BASE_URL`, restart `npm run dev`.
+No UI code changes required — `src/api/index.ts` is the single swap point.
 
 ## Conventions
 - Four screens only: Input, Impact view, Action plan, Write-back result — per
@@ -21,3 +33,6 @@ backend later requires no UI changes.
 - Write-back only fires on explicit user confirmation.
 - Pre-fill one sample prompt with the canonical demo scenario text so the demo
   run is one click away.
+- Visual design: dark-mode-first, bluish navy palette per the "Look & feel"
+  section at the bottom of `docs/specs/07-frontend.md` — use those CSS tokens
+  rather than inventing a new palette.

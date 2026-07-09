@@ -1,0 +1,31 @@
+.screen-input {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.screen-input textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--bg-surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-primary);
+  padding: 12px;
+}
+
+.text-secondary {
+  color: var(--text-secondary);
+  font-size: var(--text-body-small);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.parse-error {
+  color: var(--risk-high);
+  font-size: var(--text-body-small);
+}

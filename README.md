@@ -23,8 +23,8 @@ Built for [Build with DataHub: The Agent Hackathon](https://datahub.devpost.com/
    risk, with named reasons — not a black box.
 5. It generates a mitigation plan tailored to the change type and risk.
 6. On your confirmation, it writes the planned change back into DataHub
-   metadata (`add_structured_properties` / `update_description` / `add_tags`)
-   so the decision becomes durable catalog context for the next person.
+   metadata (`update_description`, appending a planned-change note) so the
+   decision becomes durable catalog context for the next person.
 
 ## Architecture
 - `services/impact-engine/` — backend agent: intent parsing, asset resolution,
@@ -45,20 +45,33 @@ Built for [Build with DataHub: The Agent Hackathon](https://datahub.devpost.com/
   schemas, lineage edges, ownership. See `docs/specs/00-datahub-tool-mapping.md`.
 - `uv`/`uvx` installed for the self-hosted DataHub MCP server.
 
-### 1. Start the DataHub MCP server
+### 1. Configure the DataHub connection
+`services/impact-engine` spawns its own `uvx mcp-server-datahub@latest`
+subprocess automatically (mutation tools enabled) when it starts — there's no
+separate MCP server to run by hand. Just point it at your DataHub instance:
 ```bash
-# self-hosted
-DATAHUB_GMS_URL=<your-datahub-url> \
-DATAHUB_GMS_TOKEN=<your-datahub-token> \
-TOOLS_IS_MUTATION_ENABLED=true \
-uvx mcp-server-datahub@latest
+cd services/impact-engine
+cp .env.example .env   # fill in DATAHUB_GMS_URL (DATAHUB_GMS_TOKEN optional)
 ```
 
 ### 2. Run the backend
-<!-- TODO: fill in once the stack is chosen -->
+```bash
+cd services/impact-engine
+uv sync
+uv run uvicorn impact_engine.api.app:app --host 0.0.0.0 --port 8000
+```
+Serves `contracts/impact-api.yaml`'s 3 endpoints at `http://localhost:8000`.
 
 ### 3. Run the frontend
-<!-- TODO: fill in once the stack is chosen -->
+```bash
+cd services/frontend
+npm install
+npm run dev
+```
+Runs against a built-in mock API matching `contracts/impact-api.yaml` by
+default — no backend required to explore the UI. To use the real backend
+from step 2, set `VITE_API_BASE_URL=http://localhost:8000` (see
+`services/frontend/.env.example`); no frontend code changes needed.
 
 ### 4. Try the canonical demo scenario
 Open the app and enter: `Rename customer_id to cust_uid in the orders table.`

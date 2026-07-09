@@ -1,0 +1,13 @@
+.screen-write-back {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.write-back-success {
+  color: var(--risk-low);
+}
+
+.write-back-failure {
+  color: var(--risk-high);
+}
