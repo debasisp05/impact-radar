@@ -67,4 +67,53 @@ describe("BlastRadiusGraph", () => {
     expect(highRiskNode!.getAttribute("data-business-facing")).toBe("true");
     expect(screen.getAllByTestId("business-facing-icon").length).toBeGreaterThan(0);
   });
+
+  it("detects business-facing nodes by urn even when label differs from downstream_assets[].name", () => {
+    // node.label is "platform.tablename" while downstream_assets[].name is
+    // the bare name — the join must go through urn (node.id <-> asset.urn),
+    // not label/name, or this would silently stop matching.
+    const rootUrn = "urn:li:dataset:(urn:li:dataPlatform:postgres,orders,PROD)";
+    const dashboardUrn = "urn:li:dashboard:(looker,revenue)";
+    render(
+      <BlastRadiusGraph
+        nodes={[
+          { id: rootUrn, label: "postgres.orders", entity_type: "dataset", risk_color: "neutral" },
+          { id: dashboardUrn, label: "looker.revenue_dashboard", entity_type: "dashboard", risk_color: "high" },
+        ]}
+        edges={[{ source: rootUrn, target: dashboardUrn }]}
+        downstreamAssets={[
+          {
+            urn: dashboardUrn,
+            name: "revenue_dashboard",
+            entity_type: "dashboard",
+            hop_distance: 1,
+            is_business_facing: true,
+          },
+        ]}
+      />,
+    );
+
+    const dashboardNode = screen
+      .getAllByTestId("graph-node")
+      .find((n) => n.getAttribute("data-node-id") === dashboardUrn);
+    expect(dashboardNode?.getAttribute("data-business-facing")).toBe("true");
+    expect(screen.getAllByTestId("business-facing-icon").length).toBe(1);
+  });
+
+  it("truncates a long platform.tablename label and exposes the full label via a title tooltip", () => {
+    const rootUrn = "urn:li:dataset:(urn:li:dataPlatform:snowflake,customer_ltv_chart,PROD)";
+    const fullLabel = "snowflake.customer_ltv_chart_extended_name";
+    render(
+      <BlastRadiusGraph
+        nodes={[{ id: rootUrn, label: fullLabel, entity_type: "dataset", risk_color: "neutral" }]}
+        edges={[]}
+        downstreamAssets={[]}
+      />,
+    );
+
+    const node = screen.getByTestId("graph-node");
+    expect(node.textContent).not.toBe(fullLabel);
+    expect(node.textContent).toContain("…");
+    expect(node.querySelector("title")?.textContent).toBe(fullLabel);
+  });
 });

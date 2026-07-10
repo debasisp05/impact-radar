@@ -145,3 +145,85 @@ async def test_fetch_all_downstreams_paginates_until_has_more_is_false():
 
     assert client.calls == [0, 1]
     assert [r["entity"]["urn"] for r in results] == ["a", "b"]
+
+
+async def test_fetch_all_downstreams_handles_zero_result_shape():
+    """Confirmed live: a zero-result get_lineage response omits
+    searchResults/hasMore/returned entirely, e.g.
+    {'downstreams': {'total': 0, 'facets': [...]}} — must not KeyError."""
+
+    class FakeClient:
+        async def get_lineage(self, urn, max_hops, column, max_results, offset):
+            return {"downstreams": {"total": 0, "facets": []}}
+
+    results = await _fetch_all_downstreams(FakeClient(), ROOT_URN, hops=3)
+    assert results == []
+
+
+async def test_fetch_all_downstreams_emits_a_call_and_result_event_per_page():
+    class FakeClient:
+        async def get_lineage(self, urn, max_hops, column, max_results, offset):
+            if offset == 0:
+                return {
+                    "downstreams": {
+                        "searchResults": [{"entity": {"urn": "a", "type": "DATASET", "name": "a"}, "degree": 1}],
+                        "returned": 1,
+                        "hasMore": True,
+                    }
+                }
+            return {
+                "downstreams": {
+                    "searchResults": [{"entity": {"urn": "b", "type": "DATASET", "name": "b"}, "degree": 1}],
+                    "returned": 1,
+                    "hasMore": False,
+                }
+            }
+
+    events: list[str] = []
+    await _fetch_all_downstreams(FakeClient(), ROOT_URN, hops=3, on_event=events.append)
+
+    assert any("Calling get_lineage" in e for e in events)
+    assert any("get_lineage → 1 result(s) (page 1)" in e for e in events)
+    assert any("get_lineage → 1 result(s) (page 2)" in e for e in events)
+
+
+def test_build_graph_labels_are_platform_qualified():
+    """Screen 2's canvas should show platform.tablename, not a bare name, for
+    every node shape (dataset/job/dashboard/chart) — see the plan."""
+    assets = [
+        DownstreamAsset(
+            urn="urn:li:dataJob:(urn:li:dataFlow:(spark,x,PROD),export_orders)",
+            name="export_orders",
+            entity_type="job",
+            hop_distance=1,
+            is_business_facing=False,
+        ),
+        DownstreamAsset(
+            urn="urn:li:dashboard:(tableau,rev)",
+            name="Revenue Dashboard",
+            entity_type="dashboard",
+            hop_distance=2,
+            is_business_facing=True,
+        ),
+    ]
+    graph = _build_graph(ROOT_URN, "orders", assets)
+
+    by_id = {n.id: n.label for n in graph.nodes}
+    assert by_id[ROOT_URN] == "postgres.orders"
+    assert by_id["urn:li:dataJob:(urn:li:dataFlow:(spark,x,PROD),export_orders)"] == "spark.export_orders"
+    assert by_id["urn:li:dashboard:(tableau,rev)"] == "tableau.Revenue Dashboard"
+
+
+def test_build_graph_label_falls_back_to_bare_name_for_unknown_urn_shape():
+    assets = [
+        DownstreamAsset(
+            urn="urn:li:mlModel:some-model",
+            name="some-model",
+            entity_type="dataset",
+            hop_distance=1,
+            is_business_facing=False,
+        ),
+    ]
+    graph = _build_graph(ROOT_URN, "orders", assets)
+    by_id = {n.id: n.label for n in graph.nodes}
+    assert by_id["urn:li:mlModel:some-model"] == "some-model"

@@ -1,3 +1,5 @@
+from typing import Callable
+
 from impact_engine.impact_engine.models import DownstreamAsset, Graph, GraphNode
 from impact_engine.risk_engine.models import RiskResult
 
@@ -20,14 +22,39 @@ def assess_risk(
     downstream_assets: list[DownstreamAsset],
     owners_present: bool,
     field_name: str | None = None,
+    on_event: Callable[[str], None] | None = None,
 ) -> RiskResult:
     """Spec 04 entrypoint. Pure function, no DataHub tool calls — per
     docs/specs/00-datahub-tool-mapping.md, risk engine calls no DataHub tool
-    directly, and no LLM is used in this scoring path."""
+    directly, and no LLM is used in this scoring path.
+
+    `on_event`, if given, is called once per signal as it's evaluated —
+    there's no external call to narrate here (it's deterministic code), so
+    this surfaces the actual reasoning steps instead, mirroring how the
+    write-back agent narrates its tool calls."""
     total = len(downstream_assets)
+
+    if on_event:
+        on_event("Checking downstream business-facing assets…")
     business_facing = [a for a in downstream_assets if a.is_business_facing]
+    if on_event:
+        on_event(f"{len(business_facing)} business-facing asset(s) found")
+
+    if on_event:
+        on_event("Checking downstream pipeline jobs…")
     jobs = [a for a in downstream_assets if a.entity_type == "job"]
+    if on_event:
+        on_event(f"{len(jobs)} pipeline job(s) found")
+
+    if on_event:
+        on_event("Checking source asset ownership…")
     confirmed = [a for a in downstream_assets if a.column_level_confirmed]
+    if on_event:
+        on_event(f"Ownership metadata {'present' if owners_present else 'missing'}")
+
+    if field_name and on_event:
+        on_event(f"Checking column-level lineage confirmation for '{field_name}'…")
+        on_event(f"{len(confirmed)} of {total} downstream asset(s) confirmed")
 
     reasons: list[str] = []
 
@@ -71,6 +98,9 @@ def assess_risk(
                 f"'{field_name}' — treated as unconfirmed, not unaffected, given "
                 "known under-reporting in this seed data"
             )
+
+    if on_event:
+        on_event(f"Risk tier computed: {tier}")
 
     return RiskResult(tier=tier, reasons=reasons)
 

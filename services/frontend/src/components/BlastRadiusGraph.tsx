@@ -13,11 +13,15 @@ interface PositionedNode extends GraphNode {
   isBusinessFacing: boolean;
 }
 
-const COLUMN_WIDTH = 220;
+const COLUMN_WIDTH = 260;
 const ROW_HEIGHT = 70;
-const NODE_WIDTH = 160;
+const NODE_WIDTH = 200;
 const NODE_HEIGHT = 44;
 const MARGIN = 24;
+// Labels are now "platform.tablename" (e.g. "snowflake.customer_ltv_chart"),
+// longer than the bare names this was originally tuned for — sized to fit
+// NODE_WIDTH at fontSize 13 monospace with the 12px left offset below.
+const LABEL_CHAR_BUDGET = 24;
 
 /**
  * hop_distance lives on `downstream_assets`, not on graph nodes, and the
@@ -85,12 +89,16 @@ const RISK_COLOR_VAR: Record<GraphNode["risk_color"], string> = {
 };
 
 export function BlastRadiusGraph({ nodes, edges, downstreamAssets }: BlastRadiusGraphProps) {
-  const businessFacingByName = new Set(
-    downstreamAssets.filter((a) => a.is_business_facing).map((a) => a.name),
+  // Joined by urn, not display name: graph.nodes[].id and
+  // downstream_assets[].urn are always the same urn (both come from the
+  // same DownstreamAsset server-side), whereas node.label now carries a
+  // "platform.name" prefix that no longer equals the bare asset name.
+  const businessFacingByUrn = new Set(
+    downstreamAssets.filter((a) => a.is_business_facing).map((a) => a.urn),
   );
 
   const columns = computeLayout(nodes, edges).map((col) =>
-    col.map((n) => ({ ...n, isBusinessFacing: businessFacingByName.has(n.label) })),
+    col.map((n) => ({ ...n, isBusinessFacing: businessFacingByUrn.has(n.id) })),
   );
   const positioned = columns.flat();
   const positionById = new Map(positioned.map((n) => [n.id, n]));
@@ -155,11 +163,14 @@ export function BlastRadiusGraph({ nodes, edges, downstreamAssets }: BlastRadius
               fontSize={13}
               fontFamily="var(--font-mono)"
             >
-              {node.label.length > 18 ? `${node.label.slice(0, 17)}…` : node.label}
+              {node.label.length > LABEL_CHAR_BUDGET
+                ? `${node.label.slice(0, LABEL_CHAR_BUDGET - 1)}…`
+                : node.label}
             </text>
-            {node.isBusinessFacing && (
-              <title>{`${node.label} is business-facing`}</title>
-            )}
+            {/* Full, untruncated label on hover for every node — the label
+               truncates at LABEL_CHAR_BUDGET chars above, so this is the only
+               way to recover a long "platform.tablename" label. */}
+            <title>{node.isBusinessFacing ? `${node.label} is business-facing` : node.label}</title>
             {node.isBusinessFacing && (
               <circle
                 cx={node.x + NODE_WIDTH - 10}

@@ -4,6 +4,8 @@ import { App } from "./App";
 import "./styles/global.css";
 import "./components/RiskBadge.css";
 import "./components/Layout.css";
+import "./components/AssetTreePane.css";
+import "./components/ExecutionLogPane.css";
 import "./components/ScreenInput.css";
 import "./components/ScreenDisambiguation.css";
 import "./components/ScreenImpact.css";

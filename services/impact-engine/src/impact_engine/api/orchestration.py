@@ -3,8 +3,16 @@
 see the plan's "Cross-cutting notes" from the exploration phase. Each of the
 three functions here is the async entrypoint for one contract endpoint."""
 
+from typing import Callable
+
 from impact_engine.api.errors import AnalysisNotFoundError
-from impact_engine.api.schemas import ChangeAnalysisOut, DisambiguationRequiredOut, to_change_analysis_out
+from impact_engine.api.schemas import (
+    ChangeAnalysisOut,
+    DisambiguationRequiredOut,
+    EventsResponseOut,
+    LogEventOut,
+    to_change_analysis_out,
+)
 from impact_engine.api.store import AnalysisStore, StoredAnalysis
 from impact_engine.asset_resolver.models import DisambiguationRequired, ResolvedAsset
 from impact_engine.asset_resolver.resolver import resolve_asset, resolve_from_candidate
@@ -12,11 +20,19 @@ from impact_engine.asset_resolver.scoring import AUTO_RESOLVE_THRESHOLD
 from impact_engine.config import Settings
 from impact_engine.datahub_client import DataHubClient
 from impact_engine.impact_engine.compiler import compile_impact
-from impact_engine.intent_parser.parser import parse_intent
+from impact_engine.intent_parser.parser import extract_platform_hint, parse_intent
 from impact_engine.recommendation_engine import generate_recommendations
 from impact_engine.risk_engine.scoring import assess_risk, assign_node_risk_colors
 from impact_engine.writeback_service.models import WriteBackResult
 from impact_engine.writeback_service.service import write_back as _write_back
+
+
+def _log(store: AnalysisStore, analysis_id: str, stage: str) -> Callable[[str], None]:
+    """Binds a stage-scoped `on_event` callback for the granular threading
+    into resolver.py/compiler.py/risk_engine/recommendation_engine — matches
+    the single-string-arg shape those modules (and writeback_service/agent.py)
+    already expect."""
+    return lambda message: store.append_event(analysis_id, stage, message)
 
 
 def _build_confidence_note(record: StoredAnalysis) -> str | None:
@@ -49,21 +65,40 @@ async def _finish_analysis(
     resolved_asset: ResolvedAsset,
     client: DataHubClient,
     settings: Settings,
+    store: AnalysisStore,
 ) -> None:
     """Shared tail for both run_change_request's auto-resolve path and
     run_resolve_candidate: impact -> risk -> graph coloring -> recommendations
-    -> confidence note, all written onto `record` in place."""
+    -> confidence note, all written onto `record` in place. Emits an
+    execution-log event around each stage for the real-time log pane."""
     record.resolved_asset = resolved_asset
 
+    store.append_event(record.analysis_id, "impact", "Compiling downstream impact…")
     impact = await compile_impact(
-        resolved_asset.urn, resolved_asset.name, record.intent.field_name, client, settings
+        resolved_asset.urn,
+        resolved_asset.name,
+        record.intent.field_name,
+        client,
+        settings,
+        on_event=_log(store, record.analysis_id, "impact"),
     )
+    store.append_event(
+        record.analysis_id, "impact", f"{impact.total_downstream_count} downstream asset(s) found"
+    )
+
+    store.append_event(record.analysis_id, "risk", "Assessing risk…")
     risk = assess_risk(
         impact.downstream_assets,
         owners_present=bool(resolved_asset.owners),
         field_name=record.intent.field_name,
+        on_event=_log(store, record.analysis_id, "risk"),
     )
+    reason = risk.reasons[0] if risk.reasons else "no signals recorded"
+    store.append_event(record.analysis_id, "risk", f"Risk: {risk.tier} — {reason}")
+
     impact.graph = assign_node_risk_colors(impact.graph, root_urn=resolved_asset.urn)
+
+    store.append_event(record.analysis_id, "recommendations", "Generating recommendations…")
     recommendations = generate_recommendations(
         record.intent.change_type,
         risk.tier,
@@ -71,6 +106,10 @@ async def _finish_analysis(
         resolved_asset.name,
         field_name=record.intent.field_name,
         new_field_name=record.intent.new_field_name,
+        on_event=_log(store, record.analysis_id, "recommendations"),
+    )
+    store.append_event(
+        record.analysis_id, "recommendations", f"{len(recommendations)} recommendation(s) generated"
     )
 
     record.impact = impact
@@ -89,17 +128,37 @@ async def run_change_request(
     parser) and FieldNotFoundError (asset resolver) propagate — api/app.py
     maps both to 422."""
     intent = parse_intent(text)
+    platform_hint = extract_platform_hint(text)
     record = store.create(intent)
+    store.append_event(record.analysis_id, "intent", f"Intent parsed: {intent.change_type} on {intent.target_asset_text}")
+    if platform_hint:
+        store.append_event(record.analysis_id, "intent", f"Platform hint detected: {platform_hint}")
 
+    store.append_event(record.analysis_id, "resolve", "Resolving asset…")
     resolution: ResolvedAsset | DisambiguationRequired = await resolve_asset(
-        intent.target_asset_text, intent.field_name, client, settings
+        intent.target_asset_text,
+        intent.field_name,
+        client,
+        settings,
+        platform_hint=platform_hint,
+        on_event=_log(store, record.analysis_id, "resolve"),
     )
 
     if isinstance(resolution, DisambiguationRequired):
         record.pending_candidates = resolution.candidates
+        store.append_event(
+            record.analysis_id,
+            "resolve",
+            f"{len(resolution.candidates)} candidate asset(s) found — disambiguation required",
+        )
         return DisambiguationRequiredOut(analysis_id=record.analysis_id, candidates=resolution.candidates)
 
-    await _finish_analysis(record, resolution, client, settings)
+    store.append_event(
+        record.analysis_id,
+        "resolve",
+        f"Resolved {resolution.name} (confidence {resolution.match_confidence:.0%})",
+    )
+    await _finish_analysis(record, resolution, client, settings, store)
     return to_change_analysis_out(record)
 
 
@@ -119,8 +178,11 @@ async def run_resolve_candidate(
     if chosen is None:
         raise AnalysisNotFoundError(analysis_id)
 
-    resolved_asset = await resolve_from_candidate(chosen, record.intent.field_name, client)
-    await _finish_analysis(record, resolved_asset, client, settings)
+    store.append_event(analysis_id, "resolve", f"Selected candidate: {chosen.name}")
+    resolved_asset = await resolve_from_candidate(
+        chosen, record.intent.field_name, client, on_event=_log(store, analysis_id, "resolve")
+    )
+    await _finish_analysis(record, resolved_asset, client, settings, store)
     return to_change_analysis_out(record)
 
 
@@ -136,4 +198,22 @@ async def run_write_back(
     if record is None or record.resolved_asset is None or record.impact is None or record.risk is None:
         raise AnalysisNotFoundError(analysis_id)
 
-    return await _write_back(record.intent, record.resolved_asset, record.risk, record.impact, client)
+    def emit(stage: str, message: str) -> None:
+        store.append_event(analysis_id, stage, message)
+
+    return await _write_back(record.intent, record.resolved_asset, record.risk, record.impact, client, on_event=emit)
+
+
+def get_events(analysis_id: str, since: int, store: AnalysisStore) -> EventsResponseOut:
+    """GET /api/change-request/{analysis_id}/events. Additive endpoint (see
+    contracts/impact-api.yaml) powering the frontend's real-time execution-log
+    pane. Polled with `since=<last seq seen>` for incremental fetches."""
+    if store.get(analysis_id) is None:
+        raise AnalysisNotFoundError(analysis_id)
+
+    events = store.get_events(analysis_id, since=since)
+    next_since = events[-1].seq if events else since
+    return EventsResponseOut(
+        events=[LogEventOut(seq=e.seq, ts=e.ts, stage=e.stage, message=e.message) for e in events],
+        next_since=next_since,
+    )

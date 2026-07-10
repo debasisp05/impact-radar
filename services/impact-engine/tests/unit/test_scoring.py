@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from impact_engine.asset_resolver.scoring import (
+    COLLAPSIBLE_PLATFORMS,
     collapse_by_platform_priority,
     platform_of,
     score_candidates,
@@ -45,6 +46,24 @@ def test_demo_scenario_orders_collapses_to_postgres():
     assert platform_of(winner.urn) == "postgres"
     assert winner.match_confidence == 1.0
     assert len(all_candidates) == len(candidates)
+
+
+def test_space_phrased_target_matches_underscored_name_exactly():
+    """A human phrasing of a multi-word asset ("order details") must
+    normalize the same as its warehouse name ("order_details") — otherwise
+    a BI tool's space-cased display name ("Order Details") wins a false
+    1.0-confidence exact match while the actual warehouse table only scores
+    a 0.4 partial match, silently auto-resolving to the wrong platform.
+    Same fixture as test_order_details_is_genuinely_ambiguous, queried the
+    way a parsed natural-language request actually spells it."""
+    results = load_fixture("search_order_details.json")
+    candidates = score_candidates(results, "order details")
+
+    exact = [c for c in candidates if c.match_confidence == 1.0]
+    platforms = {platform_of(c.urn) for c in exact}
+    assert "looker" in platforms
+    assert "powerbi" in platforms
+    assert any(p in COLLAPSIBLE_PLATFORMS for p in platforms)
 
 
 def test_order_details_is_genuinely_ambiguous():

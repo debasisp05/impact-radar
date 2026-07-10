@@ -105,3 +105,59 @@ export type SubmitChangeRequestResult =
   | { kind: "analysis"; data: ChangeAnalysis }
   | { kind: "disambiguation"; data: DisambiguationRequired }
   | { kind: "parse_error"; data: ParseError };
+
+// --- Asset browse / tree (GET /api/assets, GET /api/assets/detail) ---------
+
+export interface AssetSummary {
+  urn: string;
+  name: string;
+  platform: string;
+  entity_type: string;
+}
+
+export interface PlatformGroup {
+  platform: string;
+  assets: AssetSummary[];
+}
+
+export interface AssetSearch {
+  query: string;
+  groups: PlatformGroup[];
+}
+
+export interface AssetColumn {
+  field_path: string;
+  native_type?: string | null;
+  nullable?: boolean | null;
+  glossary_terms: string[];
+}
+
+export interface DocumentLink {
+  title: string;
+  urn?: string | null;
+}
+
+export interface AssetDetail {
+  urn: string;
+  name: string;
+  platform: string;
+  description?: string | null;
+  documentation_links: DocumentLink[];
+  columns: AssetColumn[];
+}
+
+// --- Execution log (GET /api/change-request/:id/events) --------------------
+
+export type LogStage = "intent" | "resolve" | "impact" | "risk" | "recommendations" | "write-back";
+
+export interface LogEvent {
+  seq: number;
+  ts: string;
+  stage: LogStage;
+  message: string;
+}
+
+export interface EventsResponse {
+  events: LogEvent[];
+  next_since: number;
+}

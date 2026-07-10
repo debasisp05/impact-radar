@@ -38,6 +38,25 @@ def test_demo_scenario_produces_high_with_concrete_reasons():
     assert any("owner" in reason.lower() for reason in result.reasons)
 
 
+def test_assess_risk_emits_signal_check_events():
+    """The execution-log pane's RISK stage should show which signals were
+    checked, not just the final tier — see the plan."""
+    assets = [
+        DownstreamAsset(
+            urn="urn:li:dashboard:a", name="a", entity_type="dashboard", hop_distance=1, is_business_facing=True
+        ),
+    ]
+    events: list[str] = []
+
+    result = assess_risk(assets, owners_present=False, field_name="customer_id", on_event=events.append)
+
+    assert any("business-facing" in e for e in events)
+    assert any("pipeline job" in e for e in events)
+    assert any("ownership" in e.lower() for e in events)
+    assert any("column-level lineage" in e.lower() for e in events)
+    assert any(f"Risk tier computed: {result.tier}" == e for e in events)
+
+
 def test_synthetic_low_impact_case():
     """AC2: 1-2 downstream datasets, owners present, no dashboards -> Low."""
     assets = [

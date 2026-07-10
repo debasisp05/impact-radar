@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ParseError } from "../types";
 
 interface ScreenInputProps {
   onSubmit: (text: string) => void;
   loading: boolean;
   parseError: ParseError | null;
+  /** Text pushed in from the asset tree; syncs into the box when it changes. */
+  prefill?: string | null;
 }
 
 const SAMPLE_PROMPTS = [
@@ -13,8 +15,13 @@ const SAMPLE_PROMPTS = [
   "Deprecate the orders dataset.",
 ];
 
-export function ScreenInput({ onSubmit, loading, parseError }: ScreenInputProps) {
-  const [text, setText] = useState("");
+export function ScreenInput({ onSubmit, loading, parseError, prefill }: ScreenInputProps) {
+  const [text, setText] = useState(prefill ?? "");
+
+  // When the tree pushes a new prefill, replace the box contents.
+  useEffect(() => {
+    if (prefill) setText(prefill);
+  }, [prefill]);
 
   const submit = () => {
     if (text.trim().length === 0) return;

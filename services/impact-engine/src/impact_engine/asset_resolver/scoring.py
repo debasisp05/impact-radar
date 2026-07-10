@@ -3,6 +3,14 @@ from collections import defaultdict
 from typing import Any
 
 from impact_engine.asset_resolver.models import Candidate
+from impact_engine.urn_utils import platform_of
+
+# Re-exported for existing importers (e.g. asset_resolver/resolver.py's
+# `from impact_engine.asset_resolver.scoring import ... platform_of ...`) —
+# the general implementation (covering dataset/job/dashboard/chart urn
+# shapes, not just dataset) now lives in urn_utils.py since impact_engine's
+# compiler.py needs it for non-dataset urns too.
+__all__ = ["AUTO_RESOLVE_THRESHOLD", "COLLAPSIBLE_PLATFORMS", "platform_of", "collapse_by_platform_priority", "score_candidates"]
 
 # Auto-resolve only when a single candidate clears this confidence bar.
 # Not specified by docs/specs/02-asset-resolver.md ("high-confidence
@@ -22,12 +30,14 @@ AUTO_RESOLVE_THRESHOLD = 0.9
 # is a heuristic we own, not something read off the graph.
 COLLAPSIBLE_PLATFORMS = {"postgres", "snowflake", "s3", "dbt"}
 
-_PLATFORM_RE = re.compile(r"urn:li:dataPlatform:([^,]+)")
 
-
-def platform_of(urn: str) -> str:
-    match = _PLATFORM_RE.search(urn)
-    return match.group(1) if match else ""
+def _normalize(name: str) -> str:
+    """Lowercase and collapse whitespace/underscores to a single form so a
+    human phrasing ("order details") and a warehouse table's snake_case
+    name ("order_details") compare as equal, instead of a BI tool's
+    space-cased display name ("Order Details") winning a false exact match
+    while the actual warehouse table only scores a partial match."""
+    return re.sub(r"[\s_]+", "_", name.strip().lower())
 
 
 def score_candidates(search_results: dict[str, Any], target_asset_text: str) -> list[Candidate]:
@@ -36,13 +46,13 @@ def score_candidates(search_results: dict[str, Any], target_asset_text: str) -> 
     candidates whose schema includes that field") requires a network call
     and is applied by resolver.py, not here.
     """
-    target_norm = target_asset_text.strip().lower()
+    target_norm = _normalize(target_asset_text)
     candidates = []
     for item in search_results.get("searchResults", []):
         entity = item["entity"]
         urn = entity["urn"]
         name = entity.get("properties", {}).get("name") or ""
-        name_norm = name.strip().lower()
+        name_norm = _normalize(name)
 
         if name_norm == target_norm:
             confidence = 1.0

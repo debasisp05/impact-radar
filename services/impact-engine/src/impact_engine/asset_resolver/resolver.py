@@ -1,7 +1,10 @@
+from typing import Callable
+
 from impact_engine.asset_resolver.models import Candidate, DisambiguationRequired, ResolvedAsset
 from impact_engine.asset_resolver.scoring import (
     AUTO_RESOLVE_THRESHOLD,
     collapse_by_platform_priority,
+    platform_of,
     score_candidates,
 )
 from impact_engine.config import Settings
@@ -26,14 +29,26 @@ def _field_present_in_schema(entity: dict, field_name: str) -> bool:
     return any(f.get("fieldPath", "").strip().lower() == target for f in fields)
 
 
-async def _confirm_field(client: DataHubClient, urn: str, entity: dict, field_name: str) -> None:
+async def _confirm_field(
+    client: DataHubClient,
+    urn: str,
+    entity: dict,
+    field_name: str,
+    on_event: Callable[[str], None] | None = None,
+) -> None:
     if _field_present_in_schema(entity, field_name):
+        if on_event:
+            on_event(f"Field '{field_name}' confirmed in schema metadata")
         return
     # Fallback: schemaMetadata may be missing or truncated in the
     # get_entities result — list_schema_fields is the authoritative check.
+    if on_event:
+        on_event(f"Calling list_schema_fields(keywords=['{field_name}'])…")
     fallback = await client.list_schema_fields(urn, keywords=[field_name])
     matching = fallback.get("matchingCount") or 0
     if matching > 0:
+        if on_event:
+            on_event(f"list_schema_fields → field '{field_name}' confirmed")
         return
     raise FieldNotFoundError(f"field {field_name!r} not found on {urn}")
 
@@ -42,17 +57,22 @@ async def resolve_from_candidate(
     candidate: Candidate,
     field_name: str | None,
     client: DataHubClient,
+    on_event: Callable[[str], None] | None = None,
 ) -> ResolvedAsset:
     """Given an already-chosen candidate (either resolve_asset's own
     high-confidence winner, or a candidate a user picked from a prior
     DisambiguationRequired), fetch owners and confirm the field, and build
     the final ResolvedAsset. Calls DataHub MCP tools `get_entities` and
     (only if field_name is unconfirmed) `list_schema_fields`."""
+    if on_event:
+        on_event(f"Calling get_entities([{candidate.name}])…")
     entities = await client.get_entities([candidate.urn])
     entity = entities[0]
+    if on_event:
+        on_event("get_entities → ownership + schema metadata fetched")
 
     if field_name:
-        await _confirm_field(client, candidate.urn, entity, field_name)
+        await _confirm_field(client, candidate.urn, entity, field_name, on_event=on_event)
 
     return ResolvedAsset(
         urn=candidate.urn,
@@ -68,15 +88,44 @@ async def resolve_asset(
     field_name: str | None,
     client: DataHubClient,
     settings: Settings | None = None,
+    platform_hint: str | None = None,
+    on_event: Callable[[str], None] | None = None,
 ) -> ResolvedAsset | DisambiguationRequired:
     """Spec 02 entrypoint. Calls DataHub MCP tools `search`, `get_entities`,
-    and `list_schema_fields` only (docs/specs/00-datahub-tool-mapping.md)."""
+    and `list_schema_fields` only (docs/specs/00-datahub-tool-mapping.md).
+
+    `platform_hint` (from intent_parser.extract_platform_hint, e.g. "dbt" in
+    "...the order details table of dbt") only ever narrows an otherwise-tied
+    exact-match set down to a single candidate; it never filters candidates
+    the name-matching wouldn't have surfaced anyway, so an irrelevant or
+    wrong hint just falls through to the normal disambiguation/collapse
+    behavior below rather than hiding a real match."""
     settings = settings or Settings()
 
+    if on_event:
+        on_event(f'Calling search("{target_asset_text}")…')
     search_results = await client.search(
         f"/q {target_asset_text}", filter="entity_type = dataset", num_results=10
     )
     candidates = score_candidates(search_results, target_asset_text)
+    if on_event:
+        on_event(f"search → {len(candidates)} candidate(s) scored")
+
+    if on_event:
+        on_event(
+            f"Resolving platform… (hint: {platform_hint})"
+            if platform_hint
+            else "Resolving platform… (no hint in input, inferring from top candidate)"
+        )
+
+    if platform_hint:
+        exact = [c for c in candidates if c.match_confidence == 1.0]
+        hinted = [c for c in exact if platform_of(c.urn) == platform_hint]
+        if len(hinted) == 1:
+            if on_event:
+                on_event(f"Platform resolved via hint: {platform_hint}")
+            return await resolve_from_candidate(hinted[0], field_name, client, on_event=on_event)
+
     winner, all_candidates = collapse_by_platform_priority(
         candidates, settings.platform_priority, threshold=AUTO_RESOLVE_THRESHOLD
     )
@@ -84,4 +133,6 @@ async def resolve_asset(
     if winner is None:
         return DisambiguationRequired(candidates=all_candidates[:10])
 
-    return await resolve_from_candidate(winner, field_name, client)
+    if on_event:
+        on_event(f"Platform resolved: {platform_of(winner.urn) or 'unknown'}")
+    return await resolve_from_candidate(winner, field_name, client, on_event=on_event)

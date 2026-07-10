@@ -1,6 +1,8 @@
+import impact_engine.writeback_service.service as writeback_service_module
 from fastapi.testclient import TestClient
 
 from impact_engine.api.app import create_app
+from impact_engine.config import Settings
 
 CANONICAL_TEXT = "Rename customer_id to cust_uid in the orders table."
 
@@ -15,6 +17,11 @@ class FakeClient:
         self.ambiguous = ambiguous
         self.description_calls: list[dict] = []
         self.tag_calls: list[dict] = []
+        # write_back now reads client.settings to spawn the enrich agent, and
+        # verifies the result by diffing get_entities before/after. `description`
+        # is the mutable state a (mocked) agent run appends to.
+        self.settings = Settings()
+        self.description = ""
 
     async def search(self, query, filter=None, num_results=10):
         if self.ambiguous:
@@ -46,8 +53,16 @@ class FakeClient:
         }
 
     async def get_entities(self, urns):
+        # One shape serves both resolution (ownership/schemaMetadata) and
+        # write-back verification (editableProperties.description diff).
         return [
-            {"ownership": {"owners": []}, "schemaMetadata": {"fields": [{"fieldPath": "customer_id"}]}}
+            {
+                "ownership": {"owners": []},
+                "schemaMetadata": {"fields": [{"fieldPath": "customer_id"}]},
+                "editableProperties": {"description": self.description},
+                "tags": {"tags": []},
+                "structuredProperties": None,
+            }
             for _ in urns
         ]
 
@@ -145,8 +160,19 @@ def test_resolve_candidate_unknown_analysis_id_returns_404():
     assert resp.status_code == 404
 
 
-def test_full_disambiguation_to_write_back_flow():
+def test_full_disambiguation_to_write_back_flow(monkeypatch):
     fake = FakeClient(ambiguous=True)
+
+    # write_back drives an external LLM agent (writeback_service/agent.py) for
+    # the real mutation; that's exercised live in tests/integration. Here we
+    # mock the agent to simulate a successful append so this offline test can
+    # verify the API/orchestration wiring and the before/after-diff result path.
+    async def fake_agent(urn, note, settings, on_event=None):
+        fake.description += "\n" + note
+        return "mocked: appended via update_description"
+
+    monkeypatch.setattr(writeback_service_module, "run_enrich_agent", fake_agent)
+
     app = create_app(client=fake)
     with TestClient(app) as client:
         disambig = client.post("/api/change-request", json={"text": "Deprecate the order_details table."})
@@ -166,8 +192,49 @@ def test_full_disambiguation_to_write_back_flow():
         result = write_back.json()
         assert result["success"] is True
         assert result["urn"] == chosen_urn
+        assert result["applied_as"] == "description"
 
-    assert len(fake.description_calls) == 1
+
+def test_list_assets_groups_by_platform():
+    app = create_app(client=FakeClient())
+    with TestClient(app) as client:
+        resp = client.get("/api/assets", params={"query": "orders"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["query"] == "orders"
+    platforms = {g["platform"] for g in body["groups"]}
+    assert "postgres" in platforms
+    postgres = next(g for g in body["groups"] if g["platform"] == "postgres")
+    assert postgres["assets"][0]["name"] == "orders"
+    assert postgres["assets"][0]["entity_type"] == "dataset"
+
+
+def test_asset_detail_returns_columns():
+    app = create_app(client=FakeClient())
+    with TestClient(app) as client:
+        resp = client.get(
+            "/api/assets/detail",
+            params={"urn": "urn:li:dataset:(urn:li:dataPlatform:postgres,orders,PROD)"},
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["platform"] == "postgres"
+    field_paths = {c["field_path"] for c in body["columns"]}
+    assert "customer_id" in field_paths
+
+
+def test_asset_detail_unknown_urn_returns_404():
+    class EmptyClient(FakeClient):
+        async def get_entities(self, urns):
+            return []
+
+    app = create_app(client=EmptyClient())
+    with TestClient(app) as client:
+        resp = client.get("/api/assets/detail", params={"urn": "urn:li:dataset:nope"})
+
+    assert resp.status_code == 404
 
 
 def test_write_back_only_fires_on_its_own_call_not_during_change_request():
@@ -180,3 +247,76 @@ def test_write_back_only_fires_on_its_own_call_not_during_change_request():
 
     assert fake.description_calls == []
     assert fake.tag_calls == []
+
+
+def test_events_endpoint_returns_pipeline_stage_lines_after_analysis():
+    """The real-time log pane's data source: after a plain analysis call,
+    polling events for that analysis_id returns the pipeline-stage lines
+    orchestration.py emitted, in order, each carrying a monotonic seq."""
+    app = create_app(client=FakeClient())
+    with TestClient(app) as client:
+        analysis = client.post("/api/change-request", json={"text": CANONICAL_TEXT}).json()
+        analysis_id = analysis["analysis_id"]
+
+        resp = client.get(f"/api/change-request/{analysis_id}/events")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["events"]
+    assert [e["seq"] for e in body["events"]] == list(range(1, len(body["events"]) + 1))
+    stages = {e["stage"] for e in body["events"]}
+    assert stages == {"intent", "resolve", "impact", "risk", "recommendations"}
+    assert body["next_since"] == body["events"][-1]["seq"]
+
+
+def test_events_endpoint_since_returns_only_new_events():
+    """Incremental polling: `since=<last seq>` must not re-return events
+    already seen, matching the frontend's poll-with-cursor usage."""
+    app = create_app(client=FakeClient())
+    with TestClient(app) as client:
+        analysis = client.post("/api/change-request", json={"text": CANONICAL_TEXT}).json()
+        analysis_id = analysis["analysis_id"]
+
+        first = client.get(f"/api/change-request/{analysis_id}/events").json()
+        again = client.get(f"/api/change-request/{analysis_id}/events?since={first['next_since']}")
+
+    assert again.status_code == 200
+    assert again.json()["events"] == []
+    assert again.json()["next_since"] == first["next_since"]
+
+
+def test_events_endpoint_unknown_analysis_id_returns_404():
+    app = create_app(client=FakeClient())
+    with TestClient(app) as client:
+        resp = client.get("/api/change-request/does-not-exist/events")
+
+    assert resp.status_code == 404
+
+
+def test_write_back_emits_agent_tool_call_events(monkeypatch):
+    """The write-back agent's live tool-call activity (the highest-value part
+    of the log pane, per the plan) must show up in the polled events, not
+    just the before/after snapshot lines."""
+
+    async def fake_agent(urn, note, settings, on_event=None):
+        if on_event:
+            on_event("Agent → calling update_description")
+            on_event("Agent finished in 3 turn(s)")
+        fake.description += "\n" + note
+        return "mocked"
+
+    monkeypatch.setattr(writeback_service_module, "run_enrich_agent", fake_agent)
+
+    fake = FakeClient()
+    app = create_app(client=fake)
+    with TestClient(app) as client:
+        analysis = client.post("/api/change-request", json={"text": CANONICAL_TEXT}).json()
+        analysis_id = analysis["analysis_id"]
+        client.post(f"/api/change-request/{analysis_id}/write-back")
+
+        events = client.get(f"/api/change-request/{analysis_id}/events").json()["events"]
+
+    messages = [e["message"] for e in events]
+    assert any("calling update_description" in m for m in messages)
+    assert any("finished in 3 turn" in m for m in messages)
+    assert all(e["stage"] == "write-back" for e in events if "Agent" in e["message"])

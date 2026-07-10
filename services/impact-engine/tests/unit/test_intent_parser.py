@@ -1,6 +1,6 @@
 import pytest
 
-from impact_engine.intent_parser import ParsedIntent, parse_intent
+from impact_engine.intent_parser import ParsedIntent, extract_platform_hint, parse_intent
 from impact_engine.intent_parser.models import UnsupportedChangeTypeError
 
 
@@ -63,6 +63,31 @@ def test_deprecate_no_table_suffix():
     result = parse_intent("Deprecate customer_features")
     assert result.change_type == "deprecate_dataset"
     assert result.target_asset_text == "customer_features"
+
+
+def test_rename_multi_word_asset_with_platform_qualifier():
+    result = parse_intent("Rename category_id to categoryid in the order details table of dbt")
+    assert result.change_type == "rename_column"
+    assert result.field_name == "category_id"
+    assert result.new_field_name == "categoryid"
+    assert result.target_asset_text == "order details"
+
+
+# --- Platform hint extraction ---
+
+
+def test_extract_platform_hint_present():
+    assert extract_platform_hint(
+        "Rename category_id to categoryid in the order details table of dbt"
+    ) == "dbt"
+
+
+def test_extract_platform_hint_absent():
+    assert extract_platform_hint("Rename customer_id to cust_uid in the orders table.") is None
+
+
+def test_extract_platform_hint_case_insensitive():
+    assert extract_platform_hint("Deprecate the customer_features table of Snowflake") == "snowflake"
 
 
 # --- Return type ---

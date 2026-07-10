@@ -1,6 +1,9 @@
 import type {
+  AssetDetail,
+  AssetSearch,
   ChangeAnalysis,
   DisambiguationRequired,
+  EventsResponse,
   ParseError,
   SubmitChangeRequestResult,
   WriteBackResult,
@@ -61,8 +64,37 @@ async function confirmWriteBack(analysisId: string): Promise<WriteBackResult> {
   return (await res.json()) as WriteBackResult;
 }
 
+async function getEvents(analysisId: string, since: number): Promise<EventsResponse> {
+  const res = await fetch(
+    `${BASE_URL}/api/change-request/${encodeURIComponent(analysisId)}/events?since=${since}`,
+  );
+  if (!res.ok) {
+    throw new Error(`GET /events failed: ${res.status}`);
+  }
+  return (await res.json()) as EventsResponse;
+}
+
+async function searchAssets(query: string): Promise<AssetSearch> {
+  const res = await fetch(`${BASE_URL}/api/assets?query=${encodeURIComponent(query)}`);
+  if (!res.ok) {
+    throw new Error(`GET /api/assets failed: ${res.status}`);
+  }
+  return (await res.json()) as AssetSearch;
+}
+
+async function getAssetDetail(urn: string): Promise<AssetDetail> {
+  const res = await fetch(`${BASE_URL}/api/assets/detail?urn=${encodeURIComponent(urn)}`);
+  if (!res.ok) {
+    throw new Error(`GET /api/assets/detail failed: ${res.status}`);
+  }
+  return (await res.json()) as AssetDetail;
+}
+
 export const realClient = {
   submitChangeRequest,
   resolveCandidate,
   confirmWriteBack,
+  searchAssets,
+  getAssetDetail,
+  getEvents,
 };

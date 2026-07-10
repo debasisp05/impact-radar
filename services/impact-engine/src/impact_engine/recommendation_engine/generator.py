@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Callable, Literal
 
 from impact_engine.impact_engine.models import DownstreamAsset
 from impact_engine.recommendation_engine.models import Recommendation
@@ -25,6 +25,7 @@ def _rename_recommendations(
     resolved_asset_name: str,
     field_name: str | None,
     new_field_name: str | None,
+    on_event: Callable[[str], None] | None = None,
 ) -> list[Recommendation]:
     total = len(downstream_assets)
     business_facing = [a for a in downstream_assets if a.is_business_facing]
@@ -46,6 +47,8 @@ def _rename_recommendations(
     ]
 
     if business_facing:
+        if on_event:
+            on_event(f"Rule: dashboard/report validation triggered — {len(business_facing)} business-facing asset(s)")
         recs.append(
             Recommendation(
                 action="Verify dashboard/report field mappings after the rename",
@@ -55,6 +58,8 @@ def _rename_recommendations(
         )
 
     if tier in _TIERS_THAT_SCALE_UP:
+        if on_event:
+            on_event(f"Rule: phased-cutover recommendation triggered — tier={tier}")
         recs.append(
             Recommendation(
                 action=f"Delay the hard cutover (removing `{field}`) until validation completes; "
@@ -73,6 +78,7 @@ def _drop_column_recommendations(
     downstream_assets: list[DownstreamAsset],
     resolved_asset_name: str,
     field_name: str | None,
+    on_event: Callable[[str], None] | None = None,
 ) -> list[Recommendation]:
     total = len(downstream_assets)
     business_facing = [a for a in downstream_assets if a.is_business_facing]
@@ -98,6 +104,8 @@ def _drop_column_recommendations(
     ]
 
     if business_facing:
+        if on_event:
+            on_event(f"Rule: deprecation-window recommendation triggered — {len(business_facing)} business-facing asset(s)")
         recs.append(
             Recommendation(
                 action=f"Introduce a deprecation window before dropping `{field}`",
@@ -107,6 +115,8 @@ def _drop_column_recommendations(
         )
 
     if tier in _TIERS_THAT_SCALE_UP:
+        if on_event:
+            on_event(f"Rule: phased-drop recommendation triggered — tier={tier}")
         recs.append(
             Recommendation(
                 action=f"Phase the drop: mark `{field}` deprecated first, remove it in a follow-up release",
@@ -122,6 +132,7 @@ def _deprecate_dataset_recommendations(
     tier: Tier,
     downstream_assets: list[DownstreamAsset],
     resolved_asset_name: str,
+    on_event: Callable[[str], None] | None = None,
 ) -> list[Recommendation]:
     total = len(downstream_assets)
     business_facing = [a for a in downstream_assets if a.is_business_facing]
@@ -149,6 +160,8 @@ def _deprecate_dataset_recommendations(
     ]
 
     if tier in _TIERS_THAT_SCALE_UP:
+        if on_event:
+            on_event(f"Rule: phased-sunset recommendation triggered — tier={tier}")
         recs.append(
             Recommendation(
                 action=f"Delay hard removal of `{resolved_asset_name}`; run a phased, read-only sunset period",
@@ -167,14 +180,19 @@ def generate_recommendations(
     resolved_asset_name: str,
     field_name: str | None = None,
     new_field_name: str | None = None,
+    on_event: Callable[[str], None] | None = None,
 ) -> list[Recommendation]:
     """Spec 05 entrypoint. Calls no DataHub tool
     (docs/specs/00-datahub-tool-mapping.md: "none directly") and no LLM —
     deterministic, tailored per change_type and scaled by tier."""
+    if on_event:
+        on_event(f"Building recommendations for {change_type} (tier={tier})…")
     if change_type == "rename_column":
         return _rename_recommendations(
-            tier, downstream_assets, resolved_asset_name, field_name, new_field_name
+            tier, downstream_assets, resolved_asset_name, field_name, new_field_name, on_event=on_event
         )
     if change_type == "drop_column":
-        return _drop_column_recommendations(tier, downstream_assets, resolved_asset_name, field_name)
-    return _deprecate_dataset_recommendations(tier, downstream_assets, resolved_asset_name)
+        return _drop_column_recommendations(
+            tier, downstream_assets, resolved_asset_name, field_name, on_event=on_event
+        )
+    return _deprecate_dataset_recommendations(tier, downstream_assets, resolved_asset_name, on_event=on_event)

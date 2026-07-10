@@ -1,40 +1,122 @@
 .app-shell {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 32px 24px 64px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100vh;
+  min-height: 0;
 }
 
+/* --- Header bar --- */
 .app-header {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 24px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.app-header h1 {
-  font-size: var(--text-title);
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.logo-mark {
+  flex: 0 0 auto;
+}
+.app-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+.app-brand-text h1 {
+  font-size: var(--text-header);
   font-weight: 700;
 }
+.app-tagline {
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
-.step-indicator {
+/* --- Step nav --- */
+.step-indicator ol {
   display: flex;
-  gap: 20px;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
-  color: var(--text-muted);
-  font-size: var(--text-body-small);
 }
-
-.step-indicator .step-active {
+.step-indicator .step button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: var(--text-secondary);
+  font-size: var(--text-body-small);
+  font-weight: 500;
+}
+.step-indicator .step button:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.step-indicator .step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-surface-raised);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.step-indicator .step-active button {
   color: var(--accent-teal);
+  border-color: var(--accent-teal);
   font-weight: 600;
 }
+.step-indicator .step-active .step-num {
+  background: var(--accent-teal);
+  color: var(--bg-page);
+}
+.step-indicator .step-disabled button {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
+/* --- Three-pane body: asset tree | active screen | execution log --- */
+.app-body {
+  display: grid;
+  grid-template-columns: 320px 1fr 340px;
+  min-height: 0;
+  overflow: hidden;
+}
 .app-main {
+  overflow-y: auto;
+  padding: 28px 32px 64px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+@media (max-width: 1100px) {
+  .app-body {
+    grid-template-columns: 320px 1fr;
+  }
+  .execution-log-pane {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-body {
+    grid-template-columns: 1fr;
+  }
+  .asset-tree-pane {
+    display: none;
+  }
 }

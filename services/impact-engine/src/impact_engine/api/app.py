@@ -12,8 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from impact_engine.api.catalog import get_asset_detail, search_assets
 from impact_engine.api.errors import AnalysisNotFoundError
-from impact_engine.api.orchestration import run_change_request, run_resolve_candidate, run_write_back
+from impact_engine.api.orchestration import (
+    get_events,
+    run_change_request,
+    run_resolve_candidate,
+    run_write_back,
+)
 from impact_engine.api.schemas import DisambiguationRequiredOut, ParseErrorOut
 from impact_engine.api.store import AnalysisStore
 from impact_engine.asset_resolver.resolver import FieldNotFoundError
@@ -103,6 +109,39 @@ def create_app(client: DataHubClient | None = None, settings: Settings | None = 
             return await run_write_back(analysis_id, state.client, state.store)
         except AnalysisNotFoundError:
             return JSONResponse(status_code=404, content={"message": f"unknown analysis_id: {analysis_id}"})
+
+    @app.get("/api/change-request/{analysis_id}/events")
+    async def change_request_events(analysis_id: str, request: Request, since: int = 0):
+        """Additive: polls the in-memory execution log for this analysis —
+        pipeline-stage lines plus, during write-back, the datahub-enrich
+        agent's live turn-by-turn activity. Powers the frontend's real-time
+        log pane. Poll with `since=<last next_since seen>` for incremental
+        fetches; not part of the 3 frozen core endpoints."""
+        state = request.app.state
+        try:
+            return get_events(analysis_id, since, state.store)
+        except AnalysisNotFoundError:
+            return JSONResponse(status_code=404, content={"message": f"unknown analysis_id: {analysis_id}"})
+
+    @app.get("/api/assets")
+    async def list_assets(request: Request, query: str = "orders", limit: int = 25):
+        """Read-only browse for the left-pane tree: datasets matching `query`,
+        grouped by platform. Powers the tree roots (columns/docs fetched lazily
+        via the per-asset endpoint below)."""
+        state = request.app.state
+        return await search_assets(query, state.client, limit=limit)
+
+    @app.get("/api/assets/detail")
+    async def asset_detail(request: Request, urn: str):
+        """Read-only columns + documentation for one asset, fetched when its
+        tree node is expanded. URN is a query param (not a path segment):
+        DataHub URNs contain slashes/colons/parens that don't survive ASGI
+        path routing cleanly."""
+        state = request.app.state
+        detail = await get_asset_detail(urn, state.client)
+        if detail is None:
+            return JSONResponse(status_code=404, content={"message": f"unknown asset urn: {urn}"})
+        return detail
 
     return app
 

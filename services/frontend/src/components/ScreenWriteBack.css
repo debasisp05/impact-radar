@@ -4,10 +4,33 @@
   gap: 12px;
 }
 
+.write-back-success,
+.write-back-failure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  padding: 16px;
+}
 .write-back-success {
   color: var(--risk-low);
+  background: var(--risk-low-bg);
+  border: 1px solid var(--risk-low);
 }
 
 .write-back-failure {
   color: var(--risk-high);
+  background: var(--risk-high-bg);
+  border: 1px solid var(--risk-high);
+}
+
+.write-back-headline {
+  font-size: var(--text-header);
+  font-weight: 700;
+}
+.write-back-meta {
+  font-size: var(--text-body-small);
+}
+.write-back-meta code {
+  color: var(--accent-teal);
 }

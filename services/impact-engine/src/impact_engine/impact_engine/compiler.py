@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Callable
 
 from impact_engine.config import Settings
 from impact_engine.datahub_client import DataHubClient
@@ -9,6 +9,7 @@ from impact_engine.impact_engine.models import (
     GraphNode,
     ImpactResult,
 )
+from impact_engine.urn_utils import platform_of
 
 # DataHub's raw `get_lineage` entity.type values, mapped onto the contract's
 # 4-value entity_type enum (confirmed live 2026-07-09 against the seeded
@@ -44,21 +45,34 @@ async def _fetch_all_downstreams(
     urn: str,
     hops: int,
     column: str | None = None,
+    on_event: Callable[[str], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Paginate get_lineage's downstreams.searchResults until hasMore is
     false. The seeded orders graph fits in one page (41 results), but AC1
-    requires a non-truncated list, so don't trust a single page blindly."""
+    requires a non-truncated list, so don't trust a single page blindly.
+
+    Zero-result responses omit searchResults/hasMore/returned entirely
+    (confirmed live: {'downstreams': {'total': 0, 'facets': [...]}}) — real
+    for any asset/column with no downstream lineage, not just an edge case."""
+    label = f"column={column}" if column else "table-level"
     results: list[dict[str, Any]] = []
     offset = 0
+    page = 1
     while True:
+        if on_event:
+            on_event(f"Calling get_lineage({label}, hops={hops}, offset={offset})…")
         raw = await client.get_lineage(
             urn, max_hops=hops, column=column, max_results=200, offset=offset
         )
         downstreams = raw["downstreams"]
-        results.extend(downstreams["searchResults"])
+        page_results = downstreams.get("searchResults", [])
+        results.extend(page_results)
+        if on_event:
+            on_event(f"get_lineage → {len(page_results)} result(s) (page {page})")
         if not downstreams.get("hasMore"):
             break
         offset += downstreams["returned"]
+        page += 1
     return results
 
 
@@ -86,6 +100,15 @@ def _parse_downstream_assets(raw_results: list[dict[str, Any]]) -> list[Downstre
     return list(by_urn.values())
 
 
+def _platform_qualified_label(urn: str, name: str) -> str:
+    """"platform.name" (e.g. "postgres.orders") for the canvas so a judge can
+    see which physical system each hop lives in at a glance, not just a bare
+    table name — falls back to the bare name if the urn's platform can't be
+    determined (display-only, never blocks anything)."""
+    platform = platform_of(urn)
+    return f"{platform}.{name}" if platform else name
+
+
 def _build_graph(root_urn: str, root_name: str, assets: list[DownstreamAsset]) -> Graph:
     """Approximates edges by chaining consecutive hop_distance levels.
 
@@ -98,8 +121,13 @@ def _build_graph(root_urn: str, root_name: str, assets: list[DownstreamAsset]) -
     root, if hop d-1 is empty) — this guarantees AC3's no-orphan-edges
     property without claiming to represent the literal transformation path.
     """
-    nodes = [GraphNode(id=root_urn, label=root_name, entity_type="dataset")]
-    nodes += [GraphNode(id=a.urn, label=a.name, entity_type=a.entity_type) for a in assets]
+    nodes = [
+        GraphNode(id=root_urn, label=_platform_qualified_label(root_urn, root_name), entity_type="dataset")
+    ]
+    nodes += [
+        GraphNode(id=a.urn, label=_platform_qualified_label(a.urn, a.name), entity_type=a.entity_type)
+        for a in assets
+    ]
 
     by_hop: dict[int, list[DownstreamAsset]] = {}
     for asset in assets:
@@ -121,6 +149,7 @@ async def compile_impact(
     field_name: str | None,
     client: DataHubClient,
     settings: Settings | None = None,
+    on_event: Callable[[str], None] | None = None,
 ) -> ImpactResult:
     """Spec 03 entrypoint. Calls DataHub MCP tool `get_lineage` only
     (docs/specs/00-datahub-tool-mapping.md); get_lineage_paths_between is
@@ -131,12 +160,14 @@ async def compile_impact(
     """
     settings = settings or Settings()
 
-    raw_downstream = await _fetch_all_downstreams(client, urn, settings.lineage_depth)
+    raw_downstream = await _fetch_all_downstreams(client, urn, settings.lineage_depth, on_event=on_event)
     assets = _parse_downstream_assets(raw_downstream)
 
     if field_name:
+        if on_event:
+            on_event(f"Column-scoped lineage check for '{field_name}'…")
         raw_column_scoped = await _fetch_all_downstreams(
-            client, urn, settings.lineage_depth, column=field_name
+            client, urn, settings.lineage_depth, column=field_name, on_event=on_event
         )
         confirmed_urns = {item["entity"]["urn"] for item in raw_column_scoped}
         assets = [

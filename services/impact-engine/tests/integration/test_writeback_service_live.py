@@ -34,6 +34,13 @@ async def test_write_back_canonical_scenario_persists_and_is_independently_verif
         result = await write_back(intent, resolved, risk, impact, client)
         assert result.success is True, result.error
         assert result.urn == resolved.urn
+        # applied_as is now determined empirically by write_back's own
+        # before/after diff, not hardcoded — just assert it recorded something.
+        assert result.applied_as
+
+        # AC2: summary is human-readable and names asset + change + risk tier.
+        assert "orders" in result.summary
+        assert risk.tier in result.summary
 
         # Independent re-query, not the write_back call's own return value.
         entities = await client.get_entities([resolved.urn])

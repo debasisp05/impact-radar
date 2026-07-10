@@ -7,6 +7,30 @@ from mcp.client.stdio import stdio_client
 
 from impact_engine.config import Settings
 
+DATAHUB_MCP_COMMAND = "uvx"
+DATAHUB_MCP_ARGS = ["mcp-server-datahub@latest"]
+
+
+def datahub_mcp_server_spec(settings: Settings) -> dict[str, Any]:
+    """The single source of truth for how to spawn `mcp-server-datahub` over
+    stdio: command, args, and env. Consumed by both `DataHubClient` (our own
+    MCP client) and `writeback_service/agent.py` (the datahub-enrich agent's
+    `mcp_servers` config), so the two connections can never drift on the
+    mutation-enable flag or auth token. Shape matches both `mcp`'s
+    `StdioServerParameters` and the Agent SDK's `McpStdioServerConfig`."""
+    env = {
+        "DATAHUB_GMS_URL": settings.datahub_gms_url,
+        "TOOLS_IS_MUTATION_ENABLED": "true",
+    }
+    if settings.datahub_gms_token:
+        env["DATAHUB_GMS_TOKEN"] = settings.datahub_gms_token
+    return {
+        "type": "stdio",
+        "command": DATAHUB_MCP_COMMAND,
+        "args": list(DATAHUB_MCP_ARGS),
+        "env": env,
+    }
+
 
 class DataHubClient:
     """Thin async wrapper around the real `mcp-server-datahub` MCP server.
@@ -30,18 +54,19 @@ class DataHubClient:
         self._stack: AsyncExitStack | None = None
         self._session: ClientSession | None = None
 
-    async def __aenter__(self) -> "DataHubClient":
-        env = {
-            "DATAHUB_GMS_URL": self._settings.datahub_gms_url,
-            "TOOLS_IS_MUTATION_ENABLED": "true",
-        }
-        if self._settings.datahub_gms_token:
-            env["DATAHUB_GMS_TOKEN"] = self._settings.datahub_gms_token
+    @property
+    def settings(self) -> Settings:
+        """Read-only access for callers that need the connection settings to
+        spawn a parallel connection (e.g. writeback_service's enrich agent),
+        without changing their own signatures to thread Settings through."""
+        return self._settings
 
+    async def __aenter__(self) -> "DataHubClient":
+        spec = datahub_mcp_server_spec(self._settings)
         params = StdioServerParameters(
-            command="uvx",
-            args=["mcp-server-datahub@latest"],
-            env=env,
+            command=spec["command"],
+            args=spec["args"],
+            env=spec["env"],
         )
 
         self._stack = AsyncExitStack()

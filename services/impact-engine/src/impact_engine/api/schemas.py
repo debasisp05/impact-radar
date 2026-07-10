@@ -45,9 +45,73 @@ class DisambiguationRequiredOut(BaseModel):
     candidates: list[Candidate]
 
 
+# --- Asset browse / tree DTOs (contracts/impact-api.yaml GET /api/assets*) ---
+# Read-only catalog browsing that powers the frontend's left-pane asset tree.
+# Additive to the frozen contract; the analysis endpoints above are untouched.
+
+
+class AssetSummaryOut(BaseModel):
+    """One tree leaf under a platform group — light, no columns/docs (those are
+    fetched lazily via GET /api/assets/{urn})."""
+
+    urn: str
+    name: str
+    platform: str
+    entity_type: str = "dataset"
+
+
+class PlatformGroupOut(BaseModel):
+    platform: str
+    assets: list[AssetSummaryOut]
+
+
+class AssetSearchOut(BaseModel):
+    query: str
+    groups: list[PlatformGroupOut]
+
+
+class ColumnOut(BaseModel):
+    field_path: str
+    native_type: str | None = None
+    nullable: bool | None = None
+    glossary_terms: list[str] = []
+
+
+class DocumentLinkOut(BaseModel):
+    title: str
+    urn: str | None = None
+
+
+class AssetDetailOut(BaseModel):
+    urn: str
+    name: str
+    platform: str
+    description: str | None = None
+    documentation_links: list[DocumentLinkOut] = []
+    columns: list[ColumnOut] = []
+
+
 class ParseErrorOut(BaseModel):
     message: str
     supported_change_types: list[str]
+
+
+# --- Execution log DTOs (contracts/impact-api.yaml GET .../events) ---------
+# Additive to the frozen contract, same precedent as the asset-browse DTOs
+# above: powers the frontend's real-time execution-log pane, doesn't touch
+# the 3 core analysis endpoints/schemas.
+
+
+class LogEventOut(BaseModel):
+    seq: int
+    ts: str
+    stage: str
+    message: str
+
+
+class EventsResponseOut(BaseModel):
+    events: list[LogEventOut]
+    next_since: int
 
 
 def to_change_analysis_out(record: StoredAnalysis) -> ChangeAnalysisOut:

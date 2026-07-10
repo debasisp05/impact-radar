@@ -1,11 +1,25 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from impact_engine.asset_resolver.models import Candidate, ResolvedAsset
 from impact_engine.impact_engine.models import ImpactResult
 from impact_engine.intent_parser.models import ParsedIntent
 from impact_engine.recommendation_engine.models import Recommendation
 from impact_engine.risk_engine.models import RiskResult
+
+
+@dataclass
+class LogEvent:
+    """One line of the execution log surfaced to the frontend's real-time log
+    pane (GET /api/change-request/{analysis_id}/events). `seq` is a
+    per-analysis monotonic counter so the frontend can poll incrementally via
+    `since=<last seq seen>` instead of re-fetching the whole log each time."""
+
+    seq: int
+    ts: str
+    stage: str
+    message: str
 
 
 @dataclass
@@ -24,6 +38,7 @@ class StoredAnalysis:
     risk: RiskResult | None = None
     recommendations: list[Recommendation] | None = None
     confidence_note: str | None = None
+    events: list[LogEvent] = field(default_factory=list)
 
 
 class AnalysisStore:
@@ -41,3 +56,25 @@ class AnalysisStore:
 
     def get(self, analysis_id: str) -> StoredAnalysis | None:
         return self._records.get(analysis_id)
+
+    def append_event(self, analysis_id: str, stage: str, message: str) -> LogEvent | None:
+        """Appends one execution-log line for the real-time log pane. Silently
+        no-ops on an unknown analysis_id rather than raising — callers emit
+        events as a side effect of work that has already validated the id."""
+        record = self._records.get(analysis_id)
+        if record is None:
+            return None
+        event = LogEvent(
+            seq=len(record.events) + 1,
+            ts=datetime.now(timezone.utc).isoformat(),
+            stage=stage,
+            message=message,
+        )
+        record.events.append(event)
+        return event
+
+    def get_events(self, analysis_id: str, since: int = 0) -> list[LogEvent]:
+        record = self._records.get(analysis_id)
+        if record is None:
+            return []
+        return [e for e in record.events if e.seq > since]

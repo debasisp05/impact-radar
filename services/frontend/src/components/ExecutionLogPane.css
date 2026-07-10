@@ -1,0 +1,101 @@
+.execution-log-pane {
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.execution-log-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-body-small);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.execution-log-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.execution-log-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.execution-log-status.is-live {
+  color: var(--accent-teal);
+}
+.execution-log-status.is-live .execution-log-dot {
+  background: var(--accent-teal);
+  animation: execution-log-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes execution-log-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* The log feed itself fills the rest of the pane, below the header. */
+.execution-log-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.execution-log-empty {
+  color: var(--text-muted);
+  font-size: var(--text-body-small);
+  padding: 8px 4px;
+}
+
+.execution-log-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-left: 2px solid var(--border-strong);
+}
+.execution-log-line.stage-write-back {
+  border-left-color: var(--accent-teal);
+  background: var(--bg-surface-raised);
+}
+
+.execution-log-time {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.execution-log-stage {
+  flex: 0 0 auto;
+  color: var(--accent-hover);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.execution-log-message {
+  color: var(--text-secondary);
+  word-break: break-word;
+}

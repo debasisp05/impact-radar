@@ -2,20 +2,40 @@ import re
 
 from impact_engine.intent_parser.models import ParsedIntent, UnsupportedChangeTypeError
 
-# rename [column] FIELD to NEW_FIELD [in|from] [the] ASSET [table|dataset|view]
+# Trailing part of the asset reference, common to all three patterns: an
+# optional "table|dataset|view" noun and an optional "of <platform>"
+# qualifier (e.g. "the order details table of dbt"), dropped rather than
+# captured since the contract's target_asset_text has no platform field —
+# asset_resolver's disambiguation flow handles picking the right platform.
+_ASSET_TAIL = r"(?:\s+(?:table|dataset|view))?(?:\s+of\s+\S+)?[.\s]*$"
+
+# rename [column] FIELD to NEW_FIELD [in|from] [the] ASSET [table|dataset|view] [of PLATFORM]
 _RENAME_RE = re.compile(
-    r"(?i)rename\s+(?:column\s+)?(\S+)\s+to\s+(\S+)\s+(?:in|from)\s+(?:the\s+)?(\S+?)(?:\s+(?:table|dataset|view))?[.\s]*$"
+    rf"(?i)rename\s+(?:column\s+)?(\S+)\s+to\s+(\S+)\s+(?:in|from)\s+(?:the\s+)?(.+?){_ASSET_TAIL}"
 )
 
-# drop [the] FIELD column [from|in] [the] ASSET [table|dataset|view]
+# drop [the] FIELD column [from|in] [the] ASSET [table|dataset|view] [of PLATFORM]
 _DROP_RE = re.compile(
-    r"(?i)drop\s+(?:the\s+)?(\S+)\s+column\s+(?:from|in)\s+(?:the\s+)?(\S+?)(?:\s+(?:table|dataset|view))?[.\s]*$"
+    rf"(?i)drop\s+(?:the\s+)?(\S+)\s+column\s+(?:from|in)\s+(?:the\s+)?(.+?){_ASSET_TAIL}"
 )
 
-# deprecate [the] ASSET [table|dataset|view]
-_DEPRECATE_RE = re.compile(
-    r"(?i)deprecate\s+(?:the\s+)?(\S+?)(?:\s+(?:table|dataset|view))?[.\s]*$"
-)
+# deprecate [the] ASSET [table|dataset|view] [of PLATFORM]
+_DEPRECATE_RE = re.compile(rf"(?i)deprecate\s+(?:the\s+)?(.+?){_ASSET_TAIL}")
+
+# Trailing "of PLATFORM" qualifier, captured separately from parse_intent
+# rather than folded into ParsedIntent — contracts/impact-api.yaml's intent
+# object has no platform field, and this is only ever used as a resolver
+# disambiguation hint, not part of the parsed-intent contract shape.
+_PLATFORM_HINT_RE = re.compile(r"(?i)\bof\s+(\S+?)[.\s]*$")
+
+
+def extract_platform_hint(text: str) -> str | None:
+    """Best-effort trailing platform qualifier, e.g. "of dbt" in "...the
+    order details table of dbt" -> "dbt". None if the phrasing doesn't end
+    with one. Used by asset_resolver to break ties among same-named
+    candidates on different platforms, never to filter candidates outright."""
+    m = _PLATFORM_HINT_RE.search(text.strip())
+    return m.group(1).lower() if m else None
 
 
 def parse_intent(text: str) -> ParsedIntent:

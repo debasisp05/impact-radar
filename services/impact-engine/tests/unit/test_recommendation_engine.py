@@ -107,3 +107,24 @@ def test_every_rationale_is_non_generic():
     for r in recs:
         assert r.rationale not in generic
         assert len(r.rationale) > 15
+
+
+def test_generate_recommendations_emits_a_rule_fired_event_per_conditional_rec():
+    events: list[str] = []
+
+    recs = generate_recommendations(
+        "rename_column",
+        "High",
+        [DASHBOARD, CHART],
+        "orders",
+        field_name="customer_id",
+        new_field_name="cust_uid",
+        on_event=events.append,
+    )
+
+    assert any("Building recommendations for rename_column" in e for e in events)
+    # Two conditional rules should have fired given business-facing assets + High tier.
+    assert any(e.startswith("Rule:") for e in events)
+    rule_events = [e for e in events if e.startswith("Rule:")]
+    assert len(rule_events) == 2  # dashboard/report validation + phased cutover
+    assert len(recs) >= len(rule_events)
