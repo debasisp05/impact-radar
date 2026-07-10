@@ -1,0 +1,7 @@
+{
+  "success": true,
+  "urn": "urn:li:dataset:(urn:li:dataPlatform:postgres,b2fd91.order_entry_db.order_entry.orders,PROD)",
+  "applied_as": "description",
+  "summary": "Planned rename customer_id to cust_uid recorded on orders (High risk). Persisted via: description.",
+  "error": null
+}

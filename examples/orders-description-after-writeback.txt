@@ -1,0 +1,11 @@
+One entry from the live-verified `editableProperties.description` field on
+urn:li:dataset:(urn:li:dataPlatform:postgres,b2fd91.order_entry_db.order_entry.orders,PROD)
+after running the canonical demo scenario end-to-end against the real,
+seeded DataHub instance (2026-07-10).
+
+Write-back always appends (operation="append"), never overwrites — so in
+production this field accumulates a durable audit trail of every planned
+change ever analyzed for this asset, not just the most recent one. This is
+the newest entry from that trail:
+
+[Impact Radar] Planned change: rename customer_id to cust_uid on orders. Analyzed 2026-07-10 12:41:18 UTC (ref:8901ce5d). Risk: High (15 downstream business-facing asset(s) (dashboards/charts): Order Entry Dashboard, datahub_order_entries, Orders By Month, Popular Products Categories, Promotions, and 10 more). Impact: 15 business-facing asset(s) downstream: Order Entry Dashboard, datahub_order_entries, Orders By Month.
