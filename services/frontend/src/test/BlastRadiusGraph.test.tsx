@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { BlastRadiusGraph } from "../components/BlastRadiusGraph";
 import { mockClient } from "../api/mocks";
 
@@ -115,5 +116,62 @@ describe("BlastRadiusGraph", () => {
     expect(node.textContent).not.toBe(fullLabel);
     expect(node.textContent).toContain("…");
     expect(node.querySelector("title")?.textContent).toBe(fullLabel);
+  });
+
+  it("renders auto-fit initially, and zoom in/reset toggle between fit and explicit sizing", async () => {
+    const user = userEvent.setup();
+    const impact = await getCanonicalImpact();
+    render(
+      <BlastRadiusGraph
+        nodes={impact.graph.nodes}
+        edges={impact.graph.edges}
+        downstreamAssets={impact.downstream_assets}
+      />,
+    );
+
+    const svg = screen.getByTestId("blast-radius-graph");
+    const resetBtn = screen.getByRole("button", { name: "Reset zoom to fit" });
+
+    // Initial: auto-fit — same "width=100%, browser-scaled" rendering as
+    // before zoom controls existed.
+    expect(svg.getAttribute("width")).toBe("100%");
+    expect(resetBtn.textContent).toBe("Fit");
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    const widthAfterFirstZoom = Number(svg.getAttribute("width"));
+    expect(widthAfterFirstZoom).toBeGreaterThan(0);
+    expect(resetBtn.textContent).toBe("100%");
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(Number(svg.getAttribute("width"))).toBeGreaterThan(widthAfterFirstZoom);
+
+    await user.click(resetBtn);
+    expect(svg.getAttribute("width")).toBe("100%");
+    expect(resetBtn.textContent).toBe("Fit");
+  });
+
+  it("disables zoom out/in buttons once the scale bounds are reached", async () => {
+    const user = userEvent.setup();
+    const impact = await getCanonicalImpact();
+    render(
+      <BlastRadiusGraph
+        nodes={impact.graph.nodes}
+        edges={impact.graph.edges}
+        downstreamAssets={impact.downstream_assets}
+      />,
+    );
+
+    const zoomOut = screen.getByRole("button", { name: "Zoom out" });
+    const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+
+    for (let i = 0; i < 10; i++) {
+      await user.click(zoomOut);
+    }
+    expect(zoomOut).toBeDisabled();
+
+    for (let i = 0; i < 15; i++) {
+      await user.click(zoomIn);
+    }
+    expect(zoomIn).toBeDisabled();
   });
 });

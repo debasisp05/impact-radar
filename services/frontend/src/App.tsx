@@ -53,6 +53,7 @@ export function App() {
       {state.screen === "disambiguation" && state.disambiguation && (
         <ScreenDisambiguation
           candidates={state.disambiguation.candidates}
+          message={state.disambiguation.message}
           onPick={pickCandidate}
           loading={state.loading}
         />

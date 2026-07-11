@@ -43,6 +43,7 @@ class ChangeAnalysisOut(BaseModel):
 class DisambiguationRequiredOut(BaseModel):
     analysis_id: str
     candidates: list[Candidate]
+    message: str
 
 
 # --- Asset browse / tree DTOs (contracts/impact-api.yaml GET /api/assets*) ---

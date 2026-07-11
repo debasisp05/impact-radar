@@ -317,6 +317,7 @@ function buildDeprecateAnalysis(urn: string): ChangeAnalysis {
 
 const disambiguation: DisambiguationRequired = {
   analysis_id: DISAMBIGUATION_ANALYSIS_ID,
+  message: "Multiple assets match 'orders' — pick the one you meant.",
   candidates: [
     {
       urn: "urn:li:dataset:(urn:li:dataPlatform:bigquery,analytics.orders,PROD)",

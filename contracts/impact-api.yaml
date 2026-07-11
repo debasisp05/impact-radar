@@ -173,6 +173,13 @@ components:
       type: object
       properties:
         analysis_id: { type: string }
+        message:
+          type: string
+          description: >-
+            Human-readable framing for the candidate list below — distinguishes
+            "no close match, showing closest guesses" from "multiple assets
+            genuinely match, pick one," based on the best candidate's
+            match_confidence.
         candidates:
           type: array
           items:

@@ -151,7 +151,11 @@ async def run_change_request(
             "resolve",
             f"{len(resolution.candidates)} candidate asset(s) found — disambiguation required",
         )
-        return DisambiguationRequiredOut(analysis_id=record.analysis_id, candidates=resolution.candidates)
+        return DisambiguationRequiredOut(
+            analysis_id=record.analysis_id,
+            candidates=resolution.candidates,
+            message=resolution.message,
+        )
 
     store.append_event(
         record.analysis_id,

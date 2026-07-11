@@ -10,12 +10,17 @@ from impact_engine.urn_utils import platform_of
 # the general implementation (covering dataset/job/dashboard/chart urn
 # shapes, not just dataset) now lives in urn_utils.py since impact_engine's
 # compiler.py needs it for non-dataset urns too.
-__all__ = ["AUTO_RESOLVE_THRESHOLD", "COLLAPSIBLE_PLATFORMS", "platform_of", "collapse_by_platform_priority", "score_candidates"]
+__all__ = ["AUTO_RESOLVE_THRESHOLD", "PLAUSIBLE_MATCH_THRESHOLD", "COLLAPSIBLE_PLATFORMS", "platform_of", "collapse_by_platform_priority", "score_candidates"]
 
 # Auto-resolve only when a single candidate clears this confidence bar.
 # Not specified by docs/specs/02-asset-resolver.md ("high-confidence
 # candidate" has no numeric definition there) — an owned default.
 AUTO_RESOLVE_THRESHOLD = 0.9
+
+# Candidates below this share no substring relationship with the target text
+# (score_candidates' flat 0.4 fallback bucket) — used by resolver.py to tell
+# "no real match, closest guesses" apart from "genuinely plausible candidates."
+PLAUSIBLE_MATCH_THRESHOLD = 0.7
 
 # Platforms treated as potential "siblings" of the same logical warehouse
 # asset (a physical table represented across an ingestion pipeline) and

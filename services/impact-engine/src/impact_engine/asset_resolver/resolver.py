@@ -3,6 +3,7 @@ from typing import Callable
 from impact_engine.asset_resolver.models import Candidate, DisambiguationRequired, ResolvedAsset
 from impact_engine.asset_resolver.scoring import (
     AUTO_RESOLVE_THRESHOLD,
+    PLAUSIBLE_MATCH_THRESHOLD,
     collapse_by_platform_priority,
     platform_of,
     score_candidates,
@@ -51,6 +52,18 @@ async def _confirm_field(
             on_event(f"list_schema_fields → field '{field_name}' confirmed")
         return
     raise FieldNotFoundError(f"field {field_name!r} not found on {urn}")
+
+
+def _disambiguation_message(target_asset_text: str, candidates: list[Candidate]) -> str:
+    """candidates is score_candidates' output (sorted descending), unchanged
+    by collapse_by_platform_priority when it returns no winner — so
+    candidates[0] is always the best score seen. Below
+    PLAUSIBLE_MATCH_THRESHOLD, no candidate has even a substring relationship
+    to the target text (see scoring.py's flat 0.4 fallback bucket), so this is
+    "not found" framing rather than "which one did you mean"."""
+    if candidates and candidates[0].match_confidence >= PLAUSIBLE_MATCH_THRESHOLD:
+        return f"Multiple assets match {target_asset_text!r} — pick the one you meant."
+    return f"No close match found for {target_asset_text!r} — showing the closest candidates below."
 
 
 async def resolve_from_candidate(
@@ -131,7 +144,10 @@ async def resolve_asset(
     )
 
     if winner is None:
-        return DisambiguationRequired(candidates=all_candidates[:10])
+        return DisambiguationRequired(
+            candidates=all_candidates[:10],
+            message=_disambiguation_message(target_asset_text, all_candidates),
+        )
 
     if on_event:
         on_event(f"Platform resolved: {platform_of(winner.urn) or 'unknown'}")

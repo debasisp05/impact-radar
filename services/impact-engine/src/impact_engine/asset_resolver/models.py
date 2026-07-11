@@ -21,7 +21,9 @@ class ResolvedAsset(BaseModel):
 
 
 class DisambiguationRequired(BaseModel):
-    """Mirrors contracts/impact-api.yaml DisambiguationRequired (candidates only —
-    analysis_id is assigned by the orchestration layer, not this component)."""
+    """Mirrors contracts/impact-api.yaml DisambiguationRequired (candidates and
+    message only — analysis_id is assigned by the orchestration layer, not
+    this component)."""
 
     candidates: list[Candidate]
+    message: str

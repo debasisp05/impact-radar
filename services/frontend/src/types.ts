@@ -17,6 +17,7 @@ export interface DisambiguationCandidate {
 
 export interface DisambiguationRequired {
   analysis_id: string;
+  message: string;
   candidates: DisambiguationCandidate[];
 }
 
