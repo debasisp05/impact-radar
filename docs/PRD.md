@@ -8,12 +8,12 @@ field, or deprecate a dataset. The product converts plain-English change
 requests into a structured impact analysis, visual blast-radius map,
 risk score, and recommended mitigation steps, then writes the planned
 change back into DataHub so the decision becomes durable team
-context.\[cite:29\]\[cite:28\]\[cite:14\]
+context.
 
 The MVP is intentionally narrow. It focuses on a high-value workflow
 that aligns closely with DataHub's documented strengths in search,
 lineage, enrichment, and agentic composition of metadata
-workflows.\[cite:28\]\[cite:11\]\[cite:14\]
+workflows.
 
 **Problem Statement**
 
@@ -22,21 +22,21 @@ changes such as renaming a column, dropping a table, or modifying a
 pipeline without understanding downstream dependencies. DataHub already
 provides lineage and metadata context that can surface these
 dependencies, but users still need to manually inspect graphs and infer
-operational risk themselves.\[cite:28\]\[cite:6\]\[cite:9\]
+operational risk themselves.
 
 This creates three practical problems:
 
 -   Data engineers do not get a fast, plain-English answer to "what
     breaks if I change this?" even when the metadata
-    exists.\[cite:28\]\[cite:14\]
+    exists.
 
 -   Impact analysis is often fragmented across lineage views, ownership
     metadata, and asset pages rather than assembled into one decision
-    workflow.\[cite:11\]\[cite:14\]
+    workflow.
 
 -   Planned changes are frequently discussed outside the catalog, so
     future users cannot easily inherit the rationale unless the decision
-    is written back into metadata.\[cite:14\]\[cite:29\]
+    is written back into metadata.
 
 **Product Goal**
 
@@ -45,7 +45,7 @@ and receive, within seconds, a trusted answer containing four outputs:
 the resolved target asset, the downstream blast radius, a risk
 classification, and an action plan. The system should also allow the
 user to persist the planned change into DataHub as metadata
-context.\[cite:28\]\[cite:11\]\[cite:14\]
+context.
 
 **Users**
 
@@ -76,7 +76,7 @@ project URL that gives judges easy access to test the functionality.
 Impact Radar fits this framing because it uses DataHub context to
 perform a concrete workflow and writes the result back into the catalog
 rather than stopping at a static
-explanation.\[cite:29\]\[cite:28\]\[cite:1\]
+explanation.
 
 **In Scope**
 
@@ -99,7 +99,7 @@ The MVP includes the following capabilities:
     pattern.
 
 -   Write-back of the planned change into DataHub metadata through
-    enrichment-oriented actions.\[cite:28\]\[cite:11\]\[cite:14\]
+    enrichment-oriented actions.
 
 **Out of Scope**
 
@@ -118,7 +118,7 @@ The MVP will not include:
     environment.
 
 These exclusions keep the demo reliable and aligned to what lineage
-metadata can prove in the chosen setup.\[cite:9\]\[cite:29\]
+metadata can prove in the chosen setup.
 
 **User Stories**
 
@@ -138,7 +138,7 @@ metadata can prove in the chosen setup.\[cite:9\]\[cite:29\]
 
 -   As a steward, I want to record the planned change back into DataHub
     so that future users inherit the decision
-    context.\[cite:28\]\[cite:11\]\[cite:14\]
+    context.
 
 **Nice-to-have stories**
 
@@ -193,7 +193,7 @@ Example inputs:
 The system must search DataHub metadata to identify the canonical target
 asset. If multiple matches exist, the UI must show candidate options and
 a confidence indicator based on match quality and metadata
-completeness.\[cite:28\]\[cite:14\]
+completeness.
 
 **3. Lineage-based impact analysis**
 
@@ -202,7 +202,7 @@ and identify affected assets such as datasets, jobs, dashboards, and
 charts. DataHub's skills and lineage workflows are explicitly designed
 to trace how data flows, where it originated, and what downstream
 consumers are affected before changes are
-made.\[cite:28\]\[cite:11\]\[cite:14\]
+made.
 
 **4. Risk classification**
 
@@ -242,7 +242,7 @@ The system must allow the user to persist the planned change into
 DataHub. Based on DataHub's enrich-oriented workflows, this can be
 represented as metadata updates such as descriptions, tags, structured
 properties, ownership adjustments, or deprecation-related context
-depending on implementation feasibility.\[cite:11\]\[cite:14\]
+depending on implementation feasibility.
 
 **Non-Functional Requirements**
 
@@ -254,7 +254,7 @@ depending on implementation feasibility.\[cite:11\]\[cite:14\]
 -   The risk explanation must be human-readable and auditable.
 
 -   The app must be hosted and easily accessible through a project URL,
-    matching the hackathon submission expectation.\[cite:29\]
+    matching the hackathon submission expectation.
 
 -   The demo must operate reliably on a curated metadata environment
     with known lineage coverage.
@@ -293,10 +293,10 @@ less than 15 seconds after submission.
 2.  Intent parser extracts change type and target asset.
 
 3.  DataHub search resolves the canonical asset and supporting metadata
-    context.\[cite:28\]\[cite:14\]
+    context.
 
 4.  DataHub lineage retrieves downstream dependencies and affected
-    consumers.\[cite:28\]\[cite:11\]
+    consumers.
 
 5.  Risk engine computes Low/Medium/High using metadata and graph
     breadth.
@@ -308,7 +308,7 @@ less than 15 seconds after submission.
 8.  User confirms write-back.
 
 9.  DataHub enrichment-style update records the planned change in
-    catalog metadata.\[cite:11\]\[cite:14\]
+    catalog metadata.
 
 **Logical components**
 
@@ -353,7 +353,7 @@ environment:
 
 The demo should be curated to ensure that lineage is visible and
 meaningful, because lineage completeness directly affects confidence in
-impact analysis.\[cite:9\]\[cite:28\]
+impact analysis.
 
 **API and Integration Expectations**
 
@@ -361,7 +361,7 @@ The MVP should use DataHub capabilities consistent with its documented
 Agent Context Kit and Skills patterns, especially search, lineage, and
 enrich-style metadata workflows. A search-to-lineage-to-enrichment chain
 is explicitly described as a valid composable workflow pattern in the
-DataHub materials.\[cite:28\]\[cite:14\]
+DataHub materials.
 
 Indicative integration sequence:
 
@@ -416,7 +416,7 @@ achieves the following:
 -   The planned change can be written back into DataHub metadata.
 
 -   Judges can test the flow using a live URL or clearly documented
-    setup path, consistent with the submission expectations.\[cite:29\]
+    setup path, consistent with the submission expectations.
 
 **Demo Scenario**
 
@@ -441,7 +441,7 @@ Expected output:
 
 This scenario is ideal because it is easy to understand, common in
 practice, and visually demonstrable through
-lineage.\[cite:6\]\[cite:28\]
+lineage.
 
 **Roadmap After MVP**
 
@@ -449,7 +449,7 @@ Phase 2 opportunities:
 
 -   Add quality-signal overlay using DataHub quality workflows to
     increase risk sensitivity when impacted assets already show
-    issues.\[cite:11\]\[cite:28\]
+    issues.
 
 -   Add notification drafts for Slack or Jira.
 
@@ -465,13 +465,13 @@ Phase 2 opportunities:
 
 -   Which metadata field or enrichment pattern is best for storing
     planned change context in the chosen DataHub
-    environment?\[cite:11\]\[cite:14\]
+    environment?
 
 -   What lineage depth produces the best trade-off between clarity and
     completeness for the demo?
 
 -   Will the MVP rely on table-level lineage only, or is column-level
-    lineage available for the primary scenario?\[cite:9\]
+    lineage available for the primary scenario?
 
 -   Should the graph be grouped by entity type or displayed as one raw
     downstream network?
@@ -483,4 +483,4 @@ polished scenario, one backup scenario, and a concise repo README. The
 submission should emphasize that Impact Radar is not just a lineage
 viewer, but an agentic change-risk copilot that uses DataHub context to
 analyze impact and record institutional knowledge back into the
-catalog.\[cite:29\]\[cite:14\]\[cite:28\]
+catalog.
