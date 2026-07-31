@@ -96,7 +96,9 @@ async def _finish_analysis(
     reason = risk.reasons[0] if risk.reasons else "no signals recorded"
     store.append_event(record.analysis_id, "risk", f"Risk: {risk.tier} — {reason}")
 
-    impact.graph = assign_node_risk_colors(impact.graph, root_urn=resolved_asset.urn)
+    impact.graph = assign_node_risk_colors(
+        impact.graph, root_urn=resolved_asset.urn, downstream_assets=impact.downstream_assets
+    )
 
     store.append_event(record.analysis_id, "recommendations", "Generating recommendations…")
     recommendations = generate_recommendations(

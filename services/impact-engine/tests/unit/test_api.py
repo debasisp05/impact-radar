@@ -66,6 +66,12 @@ class FakeClient:
             for _ in urns
         ]
 
+    async def search_documents(self, query, num_results=10):
+        # Not asserted on by these API-level tests (that's covered in
+        # test_writeback_service.py); returning "found" keeps the write-back
+        # path's document-verification step a no-op success here.
+        return {"total": 1, "searchResults": []}
+
     async def list_schema_fields(self, urn, keywords=None):
         return {"matchingCount": 1}
 
@@ -167,7 +173,7 @@ def test_full_disambiguation_to_write_back_flow(monkeypatch):
     # the real mutation; that's exercised live in tests/integration. Here we
     # mock the agent to simulate a successful append so this offline test can
     # verify the API/orchestration wiring and the before/after-diff result path.
-    async def fake_agent(urn, note, settings, on_event=None):
+    async def fake_agent(urn, note, report_title, report_content, downstream_urns, settings, on_event=None):
         fake.description += "\n" + note
         return "mocked: appended via update_description"
 
@@ -192,7 +198,13 @@ def test_full_disambiguation_to_write_back_flow(monkeypatch):
         result = write_back.json()
         assert result["success"] is True
         assert result["urn"] == chosen_urn
-        assert result["applied_as"] == "description"
+        # "document" is also reported here: this FakeClient's search_documents
+        # always reports found=True. The downstream-link mechanism is NOT
+        # reported: this FakeClient's get_entities doesn't simulate a
+        # relatedDocuments aspect, so _verify_downstream_links always finds
+        # nothing here — that mechanism's own logic is unit-tested in
+        # test_writeback_service.py; this is only re-checking API wiring.
+        assert result["applied_as"] == "description, document"
 
 
 def test_list_assets_groups_by_platform():
@@ -298,7 +310,7 @@ def test_write_back_emits_agent_tool_call_events(monkeypatch):
     of the log pane, per the plan) must show up in the polled events, not
     just the before/after snapshot lines."""
 
-    async def fake_agent(urn, note, settings, on_event=None):
+    async def fake_agent(urn, note, report_title, report_content, downstream_urns, settings, on_event=None):
         if on_event:
             on_event("Agent → calling update_description")
             on_event("Agent finished in 3 turn(s)")

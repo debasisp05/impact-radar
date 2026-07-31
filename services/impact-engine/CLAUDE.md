@@ -57,14 +57,23 @@ does not install `mcp-server-datahub` itself; `uvx` fetches it on first run.
 - Mutation tools (`add_structured_properties`, `update_description`, `add_tags`)
   only fire after explicit user confirmation — never automatically, and never
   speculatively during resolution/impact analysis.
-- Write-back (`writeback_service/`) uses `update_description` (append) only —
-  live-verified against the seeded instance: neither `add_structured_properties`
-  nor `add_tags` work here without a pre-existing property/tag definition
-  (none of the seeded ones fit a planned-change note, and no MCP tool defines
-  new ones). Also a deliberate, flagged deviation from spec 06's literal
-  "use the datahub-enrich skill" instruction: write-back is plain deterministic
-  code, matching every other component, not an agent/skill invocation — see
-  `writeback_service/service.py`'s module docstring for the full reasoning.
+- Write-back (`writeback_service/`) is the one component that IS an actual
+  agent/skill invocation, per spec 06: `service.py` drives `agent.py`, which
+  runs the `datahub-enrich` skill's system prompt (vendored in
+  `skill_prompt.py`) as a real Claude Agent SDK `query()`, with DataHub's MCP
+  server registered as its tool source. This is deliberately different from
+  every other component (intent parser, asset resolver, impact engine, risk
+  engine, recommendation engine), which stay deterministic code with no
+  agent/LLM in the loop.
+- In practice the agent ends up persisting via `update_description` (append)
+  only — live-verified against the seeded instance: neither
+  `add_structured_properties` nor `add_tags` work here without a
+  pre-existing property/tag definition (none of the seeded ones fit a
+  planned-change note, and no MCP tool defines new ones). The agent is never
+  trusted on its own report: `write_back()` independently snapshots the
+  entity via `get_entities` before and after and diffs the two to confirm
+  what actually persisted — see `writeback_service/service.py`'s module
+  docstring for the full reasoning.
 - The canonical demo scenario (rename `customer_id` in `orders`) is the
   standing integration test. Run it end-to-end, against the real MCP
   connection, after any change that touches more than one component.

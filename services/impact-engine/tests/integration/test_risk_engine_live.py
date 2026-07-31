@@ -39,7 +39,9 @@ async def test_demo_scenario_graph_nodes_get_real_risk_colors(settings: Settings
 
         impact = await compile_impact(resolved.urn, resolved.name, "customer_id", client)
 
-    colored = assign_node_risk_colors(impact.graph, root_urn=resolved.urn)
+    colored = assign_node_risk_colors(
+        impact.graph, root_urn=resolved.urn, downstream_assets=impact.downstream_assets
+    )
 
     root_node = next(n for n in colored.nodes if n.id == resolved.urn)
     assert root_node.risk_color == "neutral"

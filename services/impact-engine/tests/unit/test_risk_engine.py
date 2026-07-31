@@ -175,7 +175,20 @@ def test_column_level_unconfirmed_is_not_read_as_unaffected():
     assert "not unaffected" in reason  # spec: absence must not be read as "unaffected"
 
 
+def _asset(urn: str, entity_type: str, hop_distance: int, is_business_facing: bool) -> DownstreamAsset:
+    return DownstreamAsset(
+        urn=urn,
+        name=urn,
+        entity_type=entity_type,
+        hop_distance=hop_distance,
+        is_business_facing=is_business_facing,
+    )
+
+
 def test_assign_node_risk_colors_keeps_root_neutral_and_colors_by_entity_type():
+    """Near (hop_distance <= NEAR_HOP_THRESHOLD) assets keep the original
+    entity-type-only colors — this test fixes that baseline; the downgrade
+    behavior for distant assets is covered separately below."""
     graph = Graph(
         nodes=[
             GraphNode(id=ROOT_URN, label="orders", entity_type="dataset", risk_color="neutral"),
@@ -186,8 +199,14 @@ def test_assign_node_risk_colors_keeps_root_neutral_and_colors_by_entity_type():
         ],
         edges=[GraphEdge(source=ROOT_URN, target="urn:li:dataset:x")],
     )
+    downstream_assets = [
+        _asset("urn:li:dashboard:x", "dashboard", hop_distance=1, is_business_facing=True),
+        _asset("urn:li:chart:x", "chart", hop_distance=2, is_business_facing=True),
+        _asset("urn:li:dataJob:x", "job", hop_distance=1, is_business_facing=False),
+        _asset("urn:li:dataset:x", "dataset", hop_distance=1, is_business_facing=False),
+    ]
 
-    colored = assign_node_risk_colors(graph, root_urn=ROOT_URN)
+    colored = assign_node_risk_colors(graph, root_urn=ROOT_URN, downstream_assets=downstream_assets)
     colors = {n.id: n.risk_color for n in colored.nodes}
 
     assert colors[ROOT_URN] == "neutral"
@@ -196,3 +215,35 @@ def test_assign_node_risk_colors_keeps_root_neutral_and_colors_by_entity_type():
     assert colors["urn:li:dataJob:x"] == "medium"
     assert colors["urn:li:dataset:x"] == "low"
     assert colored.edges == graph.edges
+
+
+def test_assign_node_risk_colors_downgrades_distant_jobs_only():
+    """A pipeline job far from the changed asset (hop_distance beyond
+    NEAR_HOP_THRESHOLD) is buffered by intermediate transformations that
+    could absorb the change, so it's flagged one notch lower than a directly
+    downstream job. Dashboards/charts stay "high" regardless of distance —
+    the real seeded orders graph puts every dashboard/chart at hop 7+, so a
+    distance-based downgrade there would misleadingly soften the canonical
+    demo's graph despite an overall High tier. Datasets stay "low"
+    regardless of distance (unchanged)."""
+    graph = Graph(
+        nodes=[
+            GraphNode(id=ROOT_URN, label="orders", entity_type="dataset", risk_color="neutral"),
+            GraphNode(id="urn:li:dashboard:far", label="Dash", entity_type="dashboard", risk_color="neutral"),
+            GraphNode(id="urn:li:dataJob:far", label="Job", entity_type="job", risk_color="neutral"),
+            GraphNode(id="urn:li:dataset:far", label="DS", entity_type="dataset", risk_color="neutral"),
+        ],
+        edges=[],
+    )
+    downstream_assets = [
+        _asset("urn:li:dashboard:far", "dashboard", hop_distance=8, is_business_facing=True),
+        _asset("urn:li:dataJob:far", "job", hop_distance=3, is_business_facing=False),
+        _asset("urn:li:dataset:far", "dataset", hop_distance=6, is_business_facing=False),
+    ]
+
+    colored = assign_node_risk_colors(graph, root_urn=ROOT_URN, downstream_assets=downstream_assets)
+    colors = {n.id: n.risk_color for n in colored.nodes}
+
+    assert colors["urn:li:dashboard:far"] == "high"  # unchanged — no distance decay
+    assert colors["urn:li:dataJob:far"] == "low"  # downgraded from "medium"
+    assert colors["urn:li:dataset:far"] == "low"  # unchanged

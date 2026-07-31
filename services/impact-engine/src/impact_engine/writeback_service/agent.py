@@ -40,12 +40,19 @@ _MCP_SERVER_NAME = "datahub"
 # also the only reliable path: routing approval through a can_use_tool callback
 # instead was live-verified to fail here with "Tool permission request failed:
 # Stream closed" on every call, so it is deliberately NOT used.
+#
+# save_document is included as the agent's second write-back mechanism
+# (skill_prompt.py step 2); note it creates a new entity rather than mutating
+# the target URN, so write_back's own independent verification (service.py)
+# checks for it via DataHubClient.search_documents on a separate connection,
+# not via the before/after get_entities diff used for update_description.
 _ALLOWED_TOOLS = [
     f"mcp__{_MCP_SERVER_NAME}__get_entities",
     f"mcp__{_MCP_SERVER_NAME}__list_schema_fields",
     f"mcp__{_MCP_SERVER_NAME}__update_description",
     f"mcp__{_MCP_SERVER_NAME}__add_tags",
     f"mcp__{_MCP_SERVER_NAME}__add_structured_properties",
+    f"mcp__{_MCP_SERVER_NAME}__save_document",
 ]
 
 # Built-in tools explicitly blocked so a confused agent can't shell out or touch
@@ -54,10 +61,12 @@ _ALLOWED_TOOLS = [
 _DISALLOWED_TOOLS = ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Glob", "Grep"]
 
 # Bounds so a confused agent can't hang the write-back request forever, but
-# generous enough for the skill's full workflow: resolve, plan, attempt a
-# structured property, fall back to update_description when it doesn't fit,
-# then re-read to verify — each tool call is a turn, so this runs to ~a dozen.
-# Write-back is outside the 10s analysis-path budget, so the latency is fine.
+# generous enough for the skill's full mandatory workflow: append the source
+# description note, save the analysis document (related to the source and
+# any downstream targets in one call — no per-downstream tool call needed),
+# then re-read to verify — each tool call is a turn, so this runs to well
+# under a dozen in practice. Write-back is outside the 10s analysis-path
+# budget, so the latency is fine.
 _MAX_TURNS = 24
 _TIMEOUT_SECONDS = 240.0
 
@@ -78,13 +87,20 @@ def _short_tool_name(name: str) -> str:
 async def run_enrich_agent(
     urn: str,
     note: str,
+    report_title: str,
+    report_content: str,
+    downstream_urns: list[str],
     settings: Settings,
     on_event: Callable[[str], None] | None = None,
 ) -> str:
-    """Run the datahub-enrich agent to persist `note` onto `urn`. Returns the
-    agent's final text transcript (for audit logging). Raises
+    """Run the datahub-enrich agent to persist `note` (via update_description)
+    and the analysis report (via save_document) onto `urn` — the analysis
+    document is also related (save_document's related_assets) to each URN in
+    `downstream_urns`, so those assets carry visible blast-radius context too.
+    Returns the agent's final text transcript (for audit logging). Raises
     WriteBackAgentError on failure/timeout. Does NOT determine write-back
-    success — write_back verifies that independently via get_entities.
+    success — write_back verifies all of it independently, via get_entities
+    and search_documents.
 
     If given, `on_event` is called live, once per turn/tool-call/tool-result
     as the agent streams messages back — the one place in the backend where
@@ -107,7 +123,8 @@ async def run_enrich_agent(
 
     async def _drive() -> None:
         nonlocal result
-        async for message in query(prompt=build_task_prompt(urn, note), options=options):
+        prompt = build_task_prompt(urn, note, report_title, report_content, downstream_urns)
+        async for message in query(prompt=prompt, options=options):
             if isinstance(message, AssistantMessage):
                 for block in message.content:
                     if isinstance(block, TextBlock):

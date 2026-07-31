@@ -40,8 +40,11 @@ class DataHubClient:
     `get_entities`, `list_schema_fields`) and docs/specs/03-impact-engine.md
     (`get_lineage`), plus the mutation tools authorized by
     docs/specs/06-writeback-service.md (`update_description`, `add_tags`,
-    `add_structured_properties`). No other DataHub MCP tool is called from
-    this module.
+    `add_structured_properties`), plus `search_documents` — used by
+    writeback_service to independently verify its `save_document` write-back
+    (the agent calls `save_document` itself; this client's `search_documents`
+    is the separate, independent check). No other DataHub MCP tool is called
+    from this module.
 
     Mutation tools are always unlocked on the spawned server
     (`TOOLS_IS_MUTATION_ENABLED=true`) — this only makes them *callable*, it
@@ -163,6 +166,16 @@ class DataHubClient:
         if column_paths is not None:
             args["column_paths"] = column_paths
         return await self._call_tool("add_tags", args)
+
+    async def search_documents(
+        self,
+        query: str,
+        num_results: int = 10,
+    ) -> dict[str, Any]:
+        """Used by writeback_service to independently verify a save_document
+        call actually landed (search index, not primary storage — unlike
+        get_entities — so callers should tolerate brief indexing lag)."""
+        return await self._call_tool("search_documents", {"query": query, "num_results": num_results})
 
     async def add_structured_properties(
         self,

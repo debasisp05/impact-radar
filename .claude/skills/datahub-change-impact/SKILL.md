@@ -19,7 +19,9 @@ every claim about downstream impact must trace back to an actual
 signals, not asserted.
 
 ## 1. Classify the change
+
 Determine which of these the user is describing:
+
 - **Rename** — a column or field is being renamed (old name → new name)
 - **Drop** — a column or field is being removed
 - **Deprecate** — a whole dataset/table is being sunset
@@ -30,6 +32,7 @@ are calibrated per change type, and a wrong classification produces a
 misleading risk score.
 
 ## 2. Resolve the target asset
+
 Use `datahub-search` (see `datahub-search/SKILL.md` in this repo) to resolve
 the plain-English reference to a canonical DataHub asset. If the target is a
 specific column/field, confirm it against the resolved asset's schema.
@@ -40,6 +43,7 @@ enough context (platform, owner, description) for the user to choose
 correctly.
 
 ## 3. Trace the downstream blast radius
+
 Use `datahub-lineage` (see `datahub-lineage/SKILL.md`) to trace downstream
 from the resolved asset, scoped to the specific field when the change is
 column-level. Note explicitly whether column-level lineage was available or
@@ -53,11 +57,13 @@ charts are business-facing; jobs and datasets are typically not, unless
 ownership metadata says otherwise).
 
 ## 4. Score the risk
+
 Apply this heuristic. It must stay transparent — every tier you report needs
 the specific signals that produced it, stated in plain language, not just the
 tier name.
 
 Signals, and their effect on risk:
+
 - **Downstream count** — more affected assets increases risk
 - **Business-facing assets** (dashboards, charts) in the downstream set —
   increases risk, since breakage is visible to end users, not just engineers
@@ -70,6 +76,7 @@ Signals, and their effect on risk:
 
 Illustrative tiers (starting point — use judgment, but never emit a tier
 without at least one concrete, named reason):
+
 - **Low** — 1-2 downstream assets, ownership present, no business-facing
   assets affected
 - **Medium** — several downstream assets, or at least one job/dashboard
@@ -85,6 +92,7 @@ times out, fall back to the lineage-only assessment rather than blocking on
 it.
 
 ## 5. Propose a mitigation plan
+
 Tailor recommendations to the change type, tied to what was actually found —
 not generic best-practice boilerplate:
 
@@ -102,6 +110,7 @@ impacted assets, e.g. "3 dashboards depend on this column" — not a generic
 statement disconnected from this analysis.
 
 ## 6. Present the analysis, then offer to persist it
+
 Show the user: resolved asset, downstream footprint, risk tier with reasons,
 and the mitigation plan. Then ask whether they want this analysis written
 back into DataHub as durable context (e.g. a structured property or
@@ -113,6 +122,7 @@ back is an opt-in action the user takes deliberately, following
 `datahub-enrich`'s own propose-then-confirm pattern.
 
 ## Notes for implementers extending this skill
+
 - This skill composes `datahub-search`, `datahub-lineage`, optionally
   `datahub-quality`, and `datahub-enrich` — it does not duplicate their
   underlying tool calls, and should degrade gracefully if any of them are
