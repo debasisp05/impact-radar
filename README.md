@@ -6,13 +6,53 @@ within seconds: the resolved asset, the downstream blast radius, an
 explainable risk score, a mitigation plan, and a persisted planned-change
 record written back into DataHub metadata.
 
-Built for [Build with DataHub: The Agent Hackathon](https://datahub.devpost.com/).
+Built for [Build with DataHub: The Agent Hackathon](https://datahub.devpost.com/),
+in the **Agents That Do Real Work** track — an agent that reads DataHub's
+context graph to understand what's connected to what, takes action (risk
+scoring, mitigation planning), and writes results back so the next person or
+agent inherits the knowledge. It also touches **Open/Wildcard** via a
+DataHub Skill contributed upstream (see **Open-source contribution** below).
 
 ## Live demo
-<!-- TODO: hosted app URL -->
+http://20.51.164.211/
 
 ## Demo video
 <!-- TODO: YouTube/Vimeo link, under 3 minutes -->
+
+## Project description
+Impact Radar turns a plain-English change request — *"Rename customer_id to
+cust_uid in the orders table"* — into a decision-ready answer in seconds: the
+resolved DataHub asset, the full downstream blast radius (traced via real
+lineage, not guesswork), an explainable Low/Medium/High risk score with named
+reasons, and a mitigation plan tailored to the change type. On confirmation,
+it writes the planned change back into DataHub through three independently
+verified mechanisms — an appended description note, a full analysis
+document, and that document linked to the affected downstream business-facing
+assets — so the decision becomes durable, browsable catalog context instead
+of a Slack message no one can find in six months.
+
+Under the hood: a FastAPI/Python backend (`services/impact-engine`) that
+talks to DataHub exclusively through DataHub's own `mcp-server-datahub` MCP
+server — search, lineage, and enrichment tools, no bespoke wrapper — plus a
+deterministic, auditable risk engine (never an opaque LLM score) and a real
+Claude Agent SDK run driving DataHub's own `datahub-enrich` skill for the one
+step that genuinely warrants an agent. The frontend (`services/frontend`,
+React/TypeScript) is a 5-screen flow (input → optional disambiguation →
+blast-radius graph → action plan → write-back result) built to be understood
+in under 15 seconds. Data: a curated, seeded DataHub instance with dataset,
+lineage, ownership, dashboard, and chart metadata across postgres/snowflake/
+s3/dbt/tableau-style sources.
+
+## Open-source contribution
+Alongside the app, we distilled the same change-impact judgment into a
+standalone, product-agnostic Claude Code skill,
+`.claude/skills/datahub-change-impact/`, and opened it upstream against
+`datahub-project/datahub-skills` as
+[PR #72](https://github.com/datahub-project/datahub-skills/pull/72)
+("feat: add datahub-change-impact skill") — **currently open, awaiting
+maintainer review**, not yet merged. It composes `datahub-search` →
+`datahub-lineage` → risk scoring → `datahub-enrich` into one workflow usable
+directly in any Claude Code session, with no dependency on this app.
 
 ## What it does
 1. You describe a change: rename a column, drop a column, or deprecate a

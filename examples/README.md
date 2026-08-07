@@ -8,7 +8,17 @@ canonical demo scenario against the seeded DataHub instance (not a mock):
 ## Files
 
 - **`write-back-result.json`** — the exact `WriteBackResult` the backend
-  returned from `POST /api/change-request/{id}/write-back`.
+  returned from `POST /api/change-request/{id}/write-back`. This particular
+  captured run only confirmed 1 of the 3 write-back mechanisms
+  (`applied_as: "description"`) within its verification retry budget — see
+  **Write-Back Mechanisms** in `docs/PRD.md` for why: mechanism 3 (the
+  downstream document link) is checked against a DataHub view with a known
+  few-minutes cache lag, so it's common for a single run to confirm fewer
+  than 3/3 even when the underlying writes succeed. Runs that wait out the
+  cache lag, or a second `get_entities`/`search_documents` check a few
+  minutes later, typically show all three. Treat this file as an honest
+  sample of one run's *verified-at-response-time* state, not the mechanism's
+  ceiling.
 - **`orders-description-after-writeback.txt`** — the planned-change note
   that actually landed in DataHub's `editableProperties.description` on the
   `orders` dataset, fetched live via `get_entities` after the run. Write-back
