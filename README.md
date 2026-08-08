@@ -17,7 +17,8 @@ DataHub Skill contributed upstream (see **Open-source contribution** below).
 http://20.51.164.211/
 
 ## Demo video
-<!-- TODO: YouTube/Vimeo link, under 3 minutes -->
+
+https://www.youtube.com/watch?v=xP7Rbpq9wlI
 
 ## Project description
 Impact Radar turns a plain-English change request — *"Rename customer_id to
